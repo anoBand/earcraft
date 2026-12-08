@@ -38,6 +38,7 @@
         <button type="button" class="play" aria-label="재생">▶</button>
         <input type="range" class="seek" min="0" step="0.01" value="0" aria-label="재생 위치">
         <span class="time">0:00</span>
+        <button type="button" class="piano-toggle" aria-pressed="false" aria-label="가상 피아노">🎹</button>
         <select class="rate" aria-label="재생 속도">
           <option value="1">1×</option>
           <option value="0.85">0.85×</option>
@@ -56,6 +57,22 @@
 
       <h2 class="disputes-head"></h2>
       <ol class="disputes"></ol>
+
+      <div class="piano-panel" hidden>
+        <div class="pp-bar">
+          <button type="button" class="pp-down" aria-label="한 옥타브 아래">◀</button>
+          <span class="pp-range"></span>
+          <button type="button" class="pp-up" aria-label="한 옥타브 위">▶</button>
+          <button type="button" class="pp-labels" aria-label="건반 표시 바꾸기"></button>
+          <label class="pp-chk"><input type="checkbox" class="pp-nowchk"> 지금 코드</label>
+          <span class="pp-now"></span>
+          <label class="pp-vol">피아노 <input type="range" class="pp-vol-piano" min="0" max="1" step="0.05"></label>
+          <label class="pp-vol">곡 <input type="range" class="pp-vol-song" min="0" max="1" step="0.05"></label>
+          <button type="button" class="pp-close" aria-label="건반 닫기">✕</button>
+        </div>
+        <div class="piano-host"></div>
+        <p class="pp-hint">누르는 동안 소리가 납니다. 컴퓨터에서는 a w s e d f t g y h u j k o l p ; 키. 노란 건반은 지금 코드의 구성음(굵은 테두리는 베이스).</p>
+      </div>
 
       <div class="export">
         <button type="button" class="copy">결과 복사</button>

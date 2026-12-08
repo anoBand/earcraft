@@ -59,6 +59,41 @@ await page.screenshot({ path: `${SHOTS}/song-mobile.png`, fullPage: false });
 await page.setViewportSize({ width: 1100, height: 900 });
 await page.screenshot({ path: `${SHOTS}/song-desktop.png`, fullPage: true });
 
+// 가상 피아노 (휴대폰 폭)
+await page.setViewportSize({ width: 390, height: 844 });
+const samples = [];
+page.on('response', (r) => r.url().includes('/src/samples/piano/') && samples.push(r.status()));
+await page.click('.piano-toggle');
+ok(await page.locator('.piano-panel').isVisible(), '건반 열기');
+await page.waitForTimeout(800);
+const visibleKeys = await page.locator('.piano .key:not([hidden])').count();
+ok(visibleKeys === 25, `건반 2옥타브(25개) 표시: ${visibleKeys}`);
+ok(samples.length === 13 && samples.every((s) => s === 200), `피아노 샘플 13개 받음: ${samples.length}`);
+const key = page.locator('.piano .key.white:not([hidden])').nth(3);
+const box = await key.boundingBox();
+await page.mouse.move(box.x + box.width / 2, box.y + box.height - 10);
+await page.mouse.down();
+ok(await key.evaluate((e) => e.classList.contains('down')), '건반 누르면 눌림 표시');
+await page.mouse.up();
+ok(!(await key.evaluate((e) => e.classList.contains('down'))), '떼면 풀림');
+await page.keyboard.down('a');
+ok(await page.locator('.piano .key.down').count() === 1, '컴퓨터 키 a로 소리');
+await page.keyboard.up('a');
+const range0 = await page.textContent('.pp-range');
+await page.click('.pp-up');
+ok((await page.textContent('.pp-range')) !== range0, `옥타브 이동 ${range0} → ${await page.textContent('.pp-range')}`);
+await page.click('.pp-down');
+await page.locator('.disputes > li').nth(1).locator('.hear').first().click();
+ok(await page.locator('.piano .key.hl').count() >= 3, `🎹 누른 코드 구성음 표시: ${await page.locator('.piano .key.hl').count()}개`);
+await page.locator('.bar').nth(6).click();
+await page.waitForTimeout(300);
+ok(/지금 \S+/.test(await page.textContent('.pp-now')), `지금 코드 표시: ${await page.textContent('.pp-now')}`);
+ok(await page.locator('.piano .key.cur').count() >= 3, '지금 코드 구성음 건반 표시');
+await page.click('.pp-labels');
+ok((await page.textContent('.pp-labels')) === '음이름', '표시 바꾸기');
+await page.screenshot({ path: `${SHOTS}/piano-mobile.png` });
+await page.click('.pp-labels'); await page.click('.pp-labels');
+
 await page.click('.copy');
 ok((await page.inputValue('.export-text')).includes('"decisions"'), '결과 내보내기');
 
