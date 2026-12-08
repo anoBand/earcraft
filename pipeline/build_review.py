@@ -1,7 +1,8 @@
 """검수 화면용 데이터 만들기.
 
 사용: python3 build_review.py <곡 폴더> <출력 폴더>
-  곡 폴더: audio.info.json(yt-dlp), analysis.json(analyze.py), compare.json(compare.py, 코드표가 있을 때만)
+  곡 폴더: audio.info.json(yt-dlp), analysis.json(analyze.py), compare.json(compare.py, 코드표가 있을 때만),
+           answers.json(검수 화면의 "결과 복사"를 저장한 것, 있으면 review.json의 answers로 넣는다)
   출력: <출력 폴더>/review.json
 
 review.json
@@ -90,6 +91,11 @@ def main():
                              'start': round(d['start'], 2), 'end': round(d['end'], 2),
                              'section': f.get('section') or beats[max(0, d['first'] - 1)].get('section') or '', 'options': opts})
 
+    ans_path = os.path.join(src, 'answers.json')
+    answers = json.load(open(ans_path)).get('decisions', {}) if os.path.exists(ans_path) else {}
+    ids = {d['id'] for d in out_disputes}
+    answers = {k: v for k, v in answers.items() if k in ids or k.startswith('bar')}   # 검수 구간이 바뀌면 옛 답은 버림
+
     review = {
         'id': info['id'], 'title': info.get('track') or info.get('title'), 'artist': info.get('artist') or info.get('uploader'),
         'album': info.get('album'), 'duration': round(duration, 2),
@@ -97,10 +103,11 @@ def main():
         'sheetTranspose': cmp['transpose'] if cmp else None,
         'beats': [[round(b['t'], 2), b['bar'], b['pos'], b['chord'], roman(b['chord']), b['st']] for b in beats],
         'disputes': out_disputes,
+        'answers': answers,
     }
     os.makedirs(out, exist_ok=True)
     json.dump(review, open(os.path.join(out, 'review.json'), 'w'), ensure_ascii=False, separators=(',', ':'))
-    print(f"{review['title']} / {review['artist']}: 박자 {len(beats)}, 검수 {len(out_disputes)}곳 → {out}/review.json")
+    print(f"{review['title']} / {review['artist']}: 박자 {len(beats)}, 검수 {len(out_disputes)}곳, 저장된 답 {len(answers)}개 → {out}/review.json")
 
 
 if __name__ == '__main__':

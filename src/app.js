@@ -48,7 +48,8 @@ async function showList() {
   const node = document.getElementById('tpl-list').content.cloneNode(true);
   const ul = node.querySelector('.songs');
   for (const s of songs) {
-    const done = Object.keys(store.load(s.id).decisions).filter((k) => k.startsWith('b')).length;
+    const ids = new Set([...(s.answered || []), ...Object.keys(store.load(s.id).decisions).filter((k) => /^b\d+$/.test(k))]);
+    const done = ids.size;
     const badge = s.disputes ? `검수 ${Math.min(done, s.disputes)}/${s.disputes}` : '코드표 없음';
     ul.append(el('li', {},
       el('a', { href: `#/song/${s.id}` },
@@ -79,6 +80,9 @@ function collapse(beats) {
 async function showSong(id) {
   const review = await getJSON(`${DATA}/${id}/review.json`);
   const state = store.load(id);
+  // 서버에 저장된 답(answers.json)을 기본으로, 이 브라우저에서 새로 고른 답이 있으면 그것을 쓴다
+  const saved = review.answers || {};
+  state.decisions = { ...saved, ...state.decisions };
   const node = document.getElementById('tpl-song').content.cloneNode(true);
   const $ = (s) => node.querySelector(s);
   $('.title').textContent = review.title;
@@ -202,8 +206,9 @@ async function showSong(id) {
   const head = $('.disputes-head');
   function renderHead() {
     const done = review.disputes.filter((d) => state.decisions[d.id]).length;
+    const nSaved = review.disputes.filter((d) => saved[d.id]).length;
     head.textContent = review.disputes.length
-      ? `검수 ${done}/${review.disputes.length}`
+      ? `검수 ${done}/${review.disputes.length}${nSaved ? ` (서버에 저장된 답 ${nSaved}개)` : ''}`
       : '코드표가 없어 검수할 구간이 없습니다. 틀린 마디는 눌러서 직접 고칠 수 있어요.';
   }
   function decide(d, dec) {
@@ -222,12 +227,14 @@ async function showSong(id) {
       if (loop?.btn === loopBtn) { setLoop(null); audio.pause(); } else setLoop({ start: ctxStart, end: d.end + 0.25, btn: loopBtn });
     });
     const srcName = { sheet: '코드표', analysis: '분석', hold: '앞 코드 유지(코드표)' };
+    const isSaved = saved[d.id] && JSON.stringify(saved[d.id]) === JSON.stringify(dec);
     const other = el('input', { type: 'text', placeholder: '다른 코드', value: dec?.choice === 'other' ? dec.label : '', 'aria-label': '다른 코드' });
     other.addEventListener('input', () => other.setCustomValidity(''));
     const card = el('li', { class: 'dispute' + (dec ? ' has-dec' : ''), id: `d-${d.id}` },
       el('div', { class: 'd-head' },
         el('strong', {}, d.bar === d.lastBar ? `${d.bar}마디` : `${d.bar}–${d.lastBar}마디`),
         el('span', {}, ` · ${fmt(d.start)} · ${d.beats}박${d.section ? ' · ' + d.section : ''}`),
+        isSaved ? el('span', { class: 'saved' }, '저장됨') : null,
         loopBtn),
       el('div', { class: 'opts' }, d.options.map((o) => el('div', { class: 'opt' + (dec?.choice === o.src ? ' chosen' : '') },
         el('button', { type: 'button', class: 'pick', onclick: () => decide(d, { choice: o.src, label: o.label, roman: o.roman }) },

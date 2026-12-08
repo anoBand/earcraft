@@ -23,16 +23,24 @@ const review = await (await page.request.get(`${BASE}/data/${withSheet.id}/revie
 const nBars = new Set(review.beats.map((b) => b[1])).size;
 ok(await page.locator('.bar').count() === nBars, `마디 ${nBars}개`);
 ok(await page.locator('.disputes > li').count() === review.disputes.length, `검수 카드 ${review.disputes.length}개`);
-ok((await page.textContent('.disputes-head')).includes(`0/${review.disputes.length}`), '검수 0/N');
+const N = review.disputes.length;
+const savedIds = review.disputes.filter((d) => (review.answers || {})[d.id]).map((d) => d.id);
+ok((await page.textContent('.disputes-head')).includes(`${savedIds.length}/${N}`), `검수 ${savedIds.length}/N (서버 답 반영)`);
+ok(await page.locator('.disputes .saved').count() === savedIds.length, '저장됨 표시');
 
 const audio = await page.request.get(`${BASE}/data/${withSheet.id}/audio.m4a`, { headers: { Range: 'bytes=0-99' } });
 ok(audio.status() === 206, '음원 범위 요청 206');
 
-await page.locator('.disputes > li').first().locator('.pick').first().click();
-ok((await page.textContent('.disputes-head')).includes(`1/${review.disputes.length}`), '선택 후 1/N');
+// 첫 카드에서 마지막 선택지를 고른다(서버 답과 다르면 이 브라우저 답이 우선)
+const first = page.locator('.disputes > li').first();
+const nOpt = await first.locator('.pick').count();
+await first.locator('.pick').nth(nOpt - 1).click();
+const expectDone = savedIds.length + (savedIds.includes(review.disputes[0].id) ? 0 : 1);
+ok((await page.textContent('.disputes-head')).includes(`${expectDone}/${N}`), '선택 후 개수');
 await page.reload();
 await page.waitForSelector('.disputes > li');
-ok((await page.textContent('.disputes-head')).includes(`1/${review.disputes.length}`), '새로고침 뒤에도 유지');
+ok((await page.textContent('.disputes-head')).includes(`${expectDone}/${N}`), '새로고침 뒤에도 유지');
+ok(await page.locator('.disputes > li').first().locator('.opt').nth(nOpt - 1).evaluate((e) => e.classList.contains('chosen')), '이 브라우저 선택이 우선');
 ok(await page.locator('.bar.decided').count() >= 1, '검수한 마디 표시');
 
 await page.locator('.bar').nth(4).click();

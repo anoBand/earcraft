@@ -7,6 +7,8 @@ for d in sorted(os.listdir(root)):
     p = os.path.join(root, d, 'review.json')
     if os.path.isfile(p):
         r = json.load(open(p))
-        songs.append({k: r[k] for k in ('id', 'title', 'artist', 'key', 'bpm', 'duration')} | {'disputes': len(r['disputes'])})
+        answered = sorted(k for k in r.get('answers', {}) if any(d['id'] == k for d in r['disputes']))
+        songs.append({k: r[k] for k in ('id', 'title', 'artist', 'key', 'bpm', 'duration')}
+                     | {'disputes': len(r['disputes']), 'answered': answered})
 json.dump(songs, open(os.path.join(root, 'songs.json'), 'w'), ensure_ascii=False, indent=1)
 print(f'songs.json: {len(songs)}곡')
