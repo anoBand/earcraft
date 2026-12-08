@@ -111,7 +111,7 @@ export function buildTimeline(review, decisions) {
   const times = beats.map((b) => b.t);
   const beatAt = (t) => {
     let lo = 0, hi = times.length - 1, k = -1;
-    while (lo <= hi) { const mid = (lo + hi) >> 1; if (times[mid] <= t) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (times[mid] <= t + 0.03) { k = mid; lo = mid + 1; } else hi = mid - 1; }   // 몇 ms 앞도 그 박으로
     return k;
   };
   return { beats, segments, beatAt, disputeByBeat };

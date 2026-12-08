@@ -43,6 +43,7 @@ export async function showReview(id, view) {
   // ── 재생
   const playBtn = $('.play'), seek = $('.seek'), time = $('.time'), rate = $('.rate'), loopNote = $('.loop-note');
   seek.max = review.duration;
+  $('.dur').textContent = fmt(review.duration);
   let loop = null;          // { start, end, btn }
   playBtn.addEventListener('click', () => (audio.paused ? audio.play() : audio.pause()));
   audio.addEventListener('play', () => { playBtn.textContent = '❚❚'; playBtn.setAttribute('aria-label', '일시 정지'); });
@@ -56,23 +57,70 @@ export async function showReview(id, view) {
     chordAt: (t) => { const i = tl.beatAt(t); return i >= 0 ? tl.beats[i] : null; },
   });
   // ── 코드 띠 (누르면 그 박으로)
-  strip = createStrip({ onSeek: (t) => { audio.currentTime = t; } });
+  // 밀어서 이동: 미는 동안은 멈추고, 놓으면 원래 재생 중이었으면 이어서 재생
+  let wasPlaying = false;
+  strip = createStrip({
+    onSeek: (t) => { audio.currentTime = t; },
+    onScrub: (t, phase) => {
+      if (phase === 'start') { wasPlaying = !audio.paused; if (loop) setLoop(null); audio.pause(); }
+      audio.currentTime = t;
+      if (phase === 'end' && wasPlaying) audio.play();
+    },
+  });
   $('.strip-slot').append(strip.el);
   strip.setBeats(tl.beats);
-  const changed = () => { tl = buildTimeline(review, state.decisions); drawer.refresh(); strip.setBeats(tl.beats); };
+  const changed = () => { tl = buildTimeline(review, state.decisions); drawer.refresh(); strip.setBeats(tl.beats); nowKey = ''; };
 
+  const loopBarBtn = $('.loop-bar');
   function setLoop(l) {
     if (loop?.btn) loop.btn.textContent = '▶ 구간 듣기';
+    loopBarBtn.setAttribute('aria-pressed', 'false');
     loop = l;
     if (l) {
       if (l.btn) l.btn.textContent = '■ 그만';
+      if (l.bar) loopBarBtn.setAttribute('aria-pressed', 'true');
       loopNote.hidden = false;
-      loopNote.textContent = `구간 반복 ${fmt(l.start)}–${fmt(l.end)} (앞 한 마디부터)`;
+      loopNote.textContent = l.bar ? `${l.bar}마디 반복 ${fmt(l.start)}–${fmt(l.end)}` : `구간 반복 ${fmt(l.start)}–${fmt(l.end)} (앞 한 마디부터)`;
       audio.currentTime = l.start;
       audio.play();
     } else {
       loopNote.hidden = true;
     }
+  }
+
+  // ── 아래 재생 바: 마디 단위 이동, 지금 마디 반복
+  const barIndexAt = (t) => { t += 0.03; const k = bars.findIndex((b) => t >= b.start && t < b.end); return k < 0 ? (t < bars[0].start ? 0 : bars.length - 1) : k; };
+  function goBar(k) { k = Math.max(0, Math.min(bars.length - 1, k)); if (loop) setLoop(null); audio.currentTime = bars[k].start; strip.follow(); }
+  $('.prev-bar').addEventListener('click', () => {
+    const t = audio.currentTime, k = barIndexAt(t);
+    goBar(t - bars[k].start > 0.6 ? k : k - 1);     // 마디 시작 근처면 앞 마디로
+  });
+  $('.next-bar').addEventListener('click', () => goBar(barIndexAt(audio.currentTime) + 1));
+  loopBarBtn.addEventListener('click', () => {
+    if (loop) { setLoop(null); return; }
+    const b = bars[barIndexAt(audio.currentTime)];
+    setLoop({ start: b.start, end: b.end, bar: b.n });
+  });
+  const transport = $('.transport');
+  const tbRO = new ResizeObserver(() => document.documentElement.style.setProperty('--tb', `${transport.offsetHeight}px`));
+  tbRO.observe(transport);
+
+  // ── 지금 / 다음 코드 (크게)
+  const nbLabel = $('.nb-label'), nbRoman = $('.nb-roman'), nxLabel = $('.nx-label'), nxWhen = $('.nx-when');
+  let nowKey = '';
+  function updateNowNext(t) {
+    const i = tl.beatAt(t);
+    const segs = tl.segments;
+    const k = i < 0 ? -1 : segs.findIndex((g) => i >= g.i0 && i <= g.i1);
+    const nowSeg = segs[k], nextSeg = segs[k + 1] ?? (i < 0 ? segs[0] : null);
+    const left = nextSeg ? Math.max(1, Math.ceil(nextSeg.i0 - strip.beatPos(t))) : 0;
+    const key = `${k}|${left}`;
+    if (key === nowKey) return;
+    nowKey = key;
+    nbLabel.textContent = nowSeg && nowSeg.label !== 'N' ? nowSeg.label : '-';
+    nbRoman.textContent = nowSeg?.roman || '';
+    nxLabel.textContent = nextSeg ? `다음 ${nextSeg.label}` : '';
+    nxWhen.textContent = nextSeg ? `${nextSeg.roman ? nextSeg.roman + ' · ' : ''}${left}박 뒤` : '';
   }
 
   const barEls = [];
@@ -84,8 +132,10 @@ export async function showReview(id, view) {
     time.textContent = fmt(t);
     drawer.update(t);
     strip.update(t, !audio.paused);
+    updateNowNext(t);
     let k = curBar;
-    if (k < 0 || t < bars[k].start || t >= bars[k].end) k = bars.findIndex((b) => t >= b.start && t < b.end);
+    const te = t + 0.03;
+    if (k < 0 || te < bars[k].start || te >= bars[k].end) k = bars.findIndex((b) => te >= b.start && te < b.end);
     if (k !== curBar) {
       barEls[curBar]?.classList.remove('now');
       barEls[k]?.classList.add('now');
@@ -218,5 +268,5 @@ export async function showReview(id, view) {
   renderBars();
   renderHead();
   review.disputes.forEach(renderDispute);
-  return () => { cancelAnimationFrame(raf); audio.pause(); audio.src = ''; drawer.destroy(); };
+  return () => { cancelAnimationFrame(raf); tbRO.disconnect(); audio.pause(); audio.src = ''; drawer.destroy(); };
 }

@@ -161,3 +161,34 @@ table.stats th, table.stats td { border-bottom: 1px solid var(--line); padding: 
 .beat.m-ask b { color: #b9770e; }
 .beat.m-hide { background: transparent; }
 .strip.seekable .beat:hover { outline: 1px solid var(--accent); outline-offset: -1px; }
+
+/* 아래 재생 바 (검수 화면) */
+.transport { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; background: var(--card); border-top: 1px solid var(--line);
+  box-shadow: 0 -4px 14px rgba(0,0,0,.08); padding: 2px 12px calc(8px + env(safe-area-inset-bottom)); }
+.tp-row1, .tp-row2 { max-width: 920px; margin: 0 auto; display: flex; align-items: center; gap: 8px; }
+.tp-row1 .seek { flex: 1; min-width: 0; accent-color: var(--accent); }
+.tp-row1 span { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); min-width: 2.8em; text-align: center; }
+.tp-row2 { justify-content: center; gap: 10px; }
+.tp-row2 button { min-width: 46px; height: 46px; font-size: 17px; border-radius: 12px; }
+.tp-row2 .play { width: 58px; height: 58px; border-radius: 50%; font-size: 22px; background: var(--accent); color: #fff; border: 0; }
+.tp-row2 select { height: 40px; }
+.loop-bar[aria-pressed=true], .piano-toggle[aria-pressed=true] { background: var(--dec); border-color: var(--dec-fg); color: var(--dec-fg); }
+section.has-transport { padding-bottom: calc(var(--tb, 110px) + 16px); }
+body.piano-open section.has-transport { padding-bottom: calc(var(--tb, 110px) + 270px); }
+body.piano-open main:has(.has-transport) { padding-bottom: 12px; }
+.has-transport .piano-panel { bottom: var(--tb, 110px); }
+
+/* 지금 / 다음 코드 */
+.nownext { display: flex; align-items: baseline; gap: 16px; padding: 4px 4px 0; min-height: 48px; }
+.now-big b { font-size: 34px; line-height: 1.15; }
+.now-big small { margin-left: 6px; color: var(--muted); font-size: 16px; }
+.next-big { color: var(--muted); font-size: 18px; }
+.next-big small { margin-left: 6px; font-size: 13px; }
+.strip.scrub { cursor: ew-resize; }
+.strip.dragging { cursor: grabbing; }
+@media (max-width: 600px) {
+  .strip { height: 80px; }
+  .beat b { font-size: 19px; }
+  .song-head h1 { font-size: 17px; }
+  .top .sub { display: none; }
+}

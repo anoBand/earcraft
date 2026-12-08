@@ -25,7 +25,7 @@
   </template>
 
   <template id="tpl-song">
-    <section class="song">
+    <section class="song has-transport">
       <div class="song-head">
         <a href="#/" class="back" aria-label="곡 목록">‹</a>
         <div>
@@ -36,19 +36,11 @@
       </div>
 
       <div class="deck">
-      <div class="player">
-        <button type="button" class="play" aria-label="재생">▶</button>
-        <input type="range" class="seek" min="0" step="0.01" value="0" aria-label="재생 위치">
-        <span class="time">0:00</span>
-        <button type="button" class="piano-toggle" aria-pressed="false" aria-label="가상 피아노">🎹</button>
-        <select class="rate" aria-label="재생 속도">
-          <option value="1">1×</option>
-          <option value="0.85">0.85×</option>
-          <option value="0.75">0.75×</option>
-          <option value="0.5">0.5×</option>
-        </select>
-      </div>
-      <div class="strip-slot"></div>
+        <div class="nownext" aria-live="off">
+          <div class="now-big"><b class="nb-label">-</b><small class="nb-roman"></small></div>
+          <div class="next-big"><span class="nx-label"></span><small class="nx-when"></small></div>
+        </div>
+        <div class="strip-slot"></div>
       </div>
       <p class="loop-note" hidden></p>
 
@@ -68,6 +60,27 @@
         <textarea class="export-text" readonly hidden></textarea>
       </div>
       <div class="piano-slot"></div>
+
+      <div class="transport">
+        <div class="tp-row1">
+          <span class="time">0:00</span>
+          <input type="range" class="seek" min="0" step="0.01" value="0" aria-label="재생 위치">
+          <span class="dur">0:00</span>
+        </div>
+        <div class="tp-row2">
+          <button type="button" class="loop-bar" aria-pressed="false" aria-label="지금 마디 반복">🔁</button>
+          <button type="button" class="prev-bar" aria-label="한 마디 뒤로">⏮</button>
+          <button type="button" class="play" aria-label="재생">▶</button>
+          <button type="button" class="next-bar" aria-label="한 마디 앞으로">⏭</button>
+          <select class="rate" aria-label="재생 속도">
+            <option value="1">1×</option>
+            <option value="0.85">0.85×</option>
+            <option value="0.75">0.75×</option>
+            <option value="0.5">0.5×</option>
+          </select>
+          <button type="button" class="piano-toggle" aria-pressed="false" aria-label="가상 피아노">🎹</button>
+        </div>
+      </div>
     </section>
   </template>
 

@@ -60,11 +60,44 @@ await page.mouse.click(tb.x + tb.width / 2, tb.y + tb.height / 2);
 await page.waitForTimeout(200);
 ok(Number(await page.locator('.strip .beat.cur').getAttribute('data-i')) === curI + 3, '띠의 칸을 누르면 그 박으로');
 const sb = await page.locator('.strip').boundingBox();
-const before5 = (await page.locator(`.strip .beat[data-i="${curI + 3}"]`).boundingBox()).x;
+const t0 = await page.textContent('.transport .time');
 await page.mouse.move(sb.x + sb.width * 0.7, sb.y + 30); await page.mouse.down();
-await page.mouse.move(sb.x + sb.width * 0.3, sb.y + 30, { steps: 5 }); await page.mouse.up();
-ok((await page.locator(`.strip .beat[data-i="${curI + 3}"]`).boundingBox()).x < before5 - 50, '띠를 끌어서 둘러보기');
-ok(Number(await page.locator('.strip .beat.cur').getAttribute('data-i')) === curI + 3, '끌기는 재생 위치를 바꾸지 않음');
+await page.mouse.move(sb.x + sb.width * 0.3, sb.y + 30, { steps: 8 });
+await page.waitForTimeout(120);                       // 멈춘 뒤 놓기 → 관성 없음
+await page.mouse.up();
+await page.waitForTimeout(300);
+const afterI = Number(await page.locator('.strip .beat.cur').getAttribute('data-i'));
+ok(afterI >= curI + 3 + 2 && afterI <= curI + 3 + 4, `밀어서 곡 위치 이동: 박 ${curI + 3} → ${afterI}`);
+ok((await page.textContent('.transport .time')) !== t0, '시간 표시도 바뀜');
+await page.mouse.move(sb.x + sb.width * 0.3, sb.y + 30); await page.mouse.down();
+await page.mouse.move(sb.x + sb.width * 0.9, sb.y + 30, { steps: 3 }); await page.mouse.up();   // 빠르게 튕기기
+await page.waitForTimeout(1200);
+const flickI = Number(await page.locator('.strip .beat.cur').getAttribute('data-i'));
+ok(flickI < afterI - Math.round((sb.width * 0.6) / 46), `튕기면 관성으로 더 감: ${afterI} → ${flickI}`);
+
+// 아래 재생 바
+const barNo = async () => Number(await page.locator('.strip .beat.cur').evaluate((e) => {
+  for (let c = e; c; c = c.previousElementSibling) { const bn = c.querySelector('.bn'); if (bn) return bn.textContent; }
+  return 0;
+}));
+await page.locator('.bar').nth(9).click();
+await page.waitForTimeout(150);
+const b10 = await barNo(); ok(b10 === 10, `마디 10 (지금 ${b10}, 시간 ${await page.textContent('.transport .time')})`);
+await page.click('.next-bar'); await page.waitForTimeout(150);
+ok(await barNo() === 11, '⏭ 한 마디 앞으로');
+await page.click('.prev-bar'); await page.waitForTimeout(150);
+ok(await barNo() === 10, '⏮ 한 마디 뒤로');
+await page.click('.loop-bar');
+ok((await page.getAttribute('.loop-bar', 'aria-pressed')) === 'true' && (await page.textContent('.loop-note')).includes('10마디 반복'), '🔁 지금 마디 반복');
+await page.click('.loop-bar');
+ok((await page.getAttribute('.loop-bar', 'aria-pressed')) === 'false', '반복 끄기');
+const nowLabel = await page.textContent('.nb-label');
+const curBeatLabel = await page.locator('.strip .beat.cur').evaluate((e) => {
+  for (let c = e; c; c = c.previousElementSibling) { const b = c.querySelector('b'); if (b) return b.textContent; }
+  return '';
+});
+ok(nowLabel === curBeatLabel, `지금 코드 크게: ${nowLabel}`);
+ok(/^다음 \S+/.test(await page.textContent('.nx-label')) && /박 뒤/.test(await page.textContent('.nx-when')), `다음 코드: ${await page.textContent('.nx-label')} ${await page.textContent('.nx-when')}`);
 await page.screenshot({ path: `${SHOTS}/strip-review.png` });
 
 await page.locator('.disputes > li').first().locator('.loop').click();
