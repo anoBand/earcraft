@@ -38,7 +38,8 @@ h2 { font-size: 16px; margin: 24px 0 8px; }
 .back { font-size: 28px; text-decoration: none; line-height: 1; padding: 0 4px; }
 .meta { color: var(--muted); margin: 0; font-size: 13px; }
 
-.player { position: sticky; top: 45px; z-index: 4; display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.deck { position: sticky; top: 45px; z-index: 4; background: var(--bg); padding-bottom: 4px; }
+.player { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; padding: 8px 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .player .play { width: 44px; height: 36px; font-size: 16px; }
 .player .seek { flex: 1; min-width: 0; accent-color: var(--accent); }
 .player .time { font-variant-numeric: tabular-nums; min-width: 3.2em; text-align: right; }
@@ -141,3 +142,22 @@ body.piano-open main { padding-bottom: 250px; }
 .q-stats { margin-top: 16px; }
 table.stats { border-collapse: collapse; margin: 6px 0 14px; font-size: 14px; }
 table.stats th, table.stats td { border-bottom: 1px solid var(--line); padding: 4px 10px; text-align: left; }
+
+/* 코드 띠 */
+.strip { position: relative; height: 66px; overflow: hidden; margin: 6px 0 2px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.strip-track { position: absolute; top: 0; bottom: 0; left: 0; display: flex; will-change: transform; }
+.strip-head { position: absolute; top: 0; bottom: 0; left: 30%; width: 2px; margin-left: -1px; background: #e0452b; pointer-events: none; z-index: 2; }
+.beat { position: relative; flex: 0 0 46px; box-sizing: border-box; border-left: 1px solid var(--line); padding: 14px 3px 2px; overflow: visible; white-space: nowrap; }
+.beat.bar-start { border-left: 2px solid var(--muted); }
+.beat .bn { position: absolute; top: 1px; left: 3px; font-size: 10px; color: var(--muted); }
+.beat b { display: block; font-size: 17px; line-height: 1.2; position: relative; z-index: 1; }
+.beat small { display: block; font-size: 11px; color: var(--muted); position: relative; z-index: 1; }
+.beat.chord-start::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--accent); opacity: .5; }
+.beat.st-decided, .beat.st-fixed { background: color-mix(in srgb, var(--dec) 55%, transparent); }
+.beat.st-unsure { background: color-mix(in srgb, var(--dis) 70%, transparent); }
+.beat.st-auto, .beat.st-gap { background: color-mix(in srgb, var(--auto) 60%, transparent); }
+.beat.cur { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.beat.m-ask { background: color-mix(in srgb, #f5b041 35%, transparent); }
+.beat.m-ask b { color: #b9770e; }
+.beat.m-hide { background: transparent; }
+.strip.seekable .beat:hover { outline: 1px solid var(--accent); outline-offset: -1px; }

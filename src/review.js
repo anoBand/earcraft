@@ -2,6 +2,7 @@
 import { parseChord } from './sound.js';
 import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
+import { createStrip } from './strip.js';
 
 function groupBars(review) {
   const bars = [];
@@ -38,6 +39,7 @@ export async function showReview(id, view) {
   let tl = buildTimeline(review, state.decisions);
   const { disputeByBeat } = tl;
 
+  let strip = null;
   // ── 재생
   const playBtn = $('.play'), seek = $('.seek'), time = $('.time'), rate = $('.rate'), loopNote = $('.loop-note');
   seek.max = review.duration;
@@ -45,7 +47,7 @@ export async function showReview(id, view) {
   playBtn.addEventListener('click', () => (audio.paused ? audio.play() : audio.pause()));
   audio.addEventListener('play', () => { playBtn.textContent = '❚❚'; playBtn.setAttribute('aria-label', '일시 정지'); });
   audio.addEventListener('pause', () => { playBtn.textContent = '▶'; playBtn.setAttribute('aria-label', '재생'); });
-  seek.addEventListener('input', () => { audio.currentTime = Number(seek.value); });
+  seek.addEventListener('input', () => { audio.currentTime = Number(seek.value); strip?.follow(); });
   rate.addEventListener('change', () => { audio.playbackRate = Number(rate.value); });
 
   // ── 가상 피아노 (지금 코드 = 검수한 답 반영)
@@ -53,7 +55,11 @@ export async function showReview(id, view) {
     review, audio,
     chordAt: (t) => { const i = tl.beatAt(t); return i >= 0 ? tl.beats[i] : null; },
   });
-  const changed = () => { tl = buildTimeline(review, state.decisions); drawer.refresh(); };
+  // ── 코드 띠 (누르면 그 박으로)
+  strip = createStrip({ onSeek: (t) => { audio.currentTime = t; } });
+  $('.strip-slot').append(strip.el);
+  strip.setBeats(tl.beats);
+  const changed = () => { tl = buildTimeline(review, state.decisions); drawer.refresh(); strip.setBeats(tl.beats); };
 
   function setLoop(l) {
     if (loop?.btn) loop.btn.textContent = '▶ 구간 듣기';
@@ -77,6 +83,7 @@ export async function showReview(id, view) {
     if (document.activeElement !== seek) seek.value = t;
     time.textContent = fmt(t);
     drawer.update(t);
+    strip.update(t, !audio.paused);
     let k = curBar;
     if (k < 0 || t < bars[k].start || t >= bars[k].end) k = bars.findIndex((b) => t >= b.start && t < b.end);
     if (k !== curBar) {
@@ -117,6 +124,7 @@ export async function showReview(id, view) {
 
   function openBar(b) {
     audio.currentTime = b.start;
+    strip.follow();
     const fixed = state.decisions[`bar${b.n}`];
     const input = el('input', { type: 'text', placeholder: '예: Db/F', value: fixed?.label || '', 'aria-label': '이 마디 코드' });
     detail.hidden = false;

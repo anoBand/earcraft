@@ -2,6 +2,7 @@
 // 정답은 검수로 확인된 박자만 쓴다(코드표와 일치, 검수함, 직접 고침).
 import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, romanOrder } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
+import { createStrip } from './strip.js';
 
 const LOG = 'earcraft:quiz:v1';
 const loadLog = () => { try { return JSON.parse(localStorage.getItem(LOG)) || []; } catch { return []; } };
@@ -18,7 +19,7 @@ export function quizSegments(review, decisions) {
 export async function showQuiz(id, view) {
   const review = await getJSON(`${DATA}/${id}/review.json`);
   const { decisions } = loadDecisions(id, review);
-  const { segs, usable } = quizSegments(review, decisions);
+  const { tl, segs, usable } = quizSegments(review, decisions);
   const node = document.getElementById('tpl-quiz').content.cloneNode(true);
   const $ = (s) => node.querySelector(s);
   $('.title').textContent = review.title;
@@ -29,6 +30,9 @@ export async function showQuiz(id, view) {
   audio.preload = 'auto';
   audio.preservesPitch = true;
   const drawer = mountPianoDrawer($('.piano-slot'), $('.piano-toggle'), { review, audio });   // 지금 코드 표시 없음
+  const strip = createStrip();        // 퀴즈에서는 눌러서 이동하지 않음
+  $('.strip-slot').append(strip.el);
+  strip.setBeats(tl.beats);
   const { root: keyRoot, minor } = keyInfo(review.key);
   const tonicChord = keyRoot + (minor ? 'm' : '');
   const barDur = (60 / review.bpm) * (review.beatsPerBar || 4);
@@ -71,17 +75,23 @@ export async function showQuiz(id, view) {
     phase = 'idle';
     picked = null;
     audio.pause();
+    prepare();
     render();
   }
   const cur = () => segs[order[qi]];
   const prevSeg = () => segs[order[qi] - 1];
 
+  // 문제 구간: 앞 코드(최대 한 마디)부터, 바뀐 코드를 최대 한 마디까지
+  function range() {
+    const s = cur(), p = prevSeg();
+    return { from: Math.max(0, p ? Math.max(p.start, s.start - barDur) : s.start - barDur), to: Math.min(s.end, s.start + barDur) + 0.05 };
+  }
+  function prepare() { if (cur()) { audio.currentTime = range().from; strip.follow(); } }
   function listen() {
     const s = cur();
     if (!s) return;
-    const p = prevSeg();
-    const from = Math.max(0, p ? Math.max(p.start, s.start - barDur) : s.start - barDur);
-    playTo = Math.min(s.end, s.start + barDur) + 0.05;
+    const { from, to } = range();
+    playTo = to;
     audio.currentTime = from;
     audio.play().catch((err) => { status.textContent = `재생하지 못했어요: ${err.message}`; });
     if (phase !== 'answered') phase = 'listening';
@@ -108,6 +118,7 @@ export async function showQuiz(id, view) {
     qi++;
     picked = null;
     phase = 'idle';
+    prepare();
     listen();
   }
 
@@ -121,7 +132,17 @@ export async function showQuiz(id, view) {
   nextBtn.addEventListener('click', next);
   $('.q-restart').addEventListener('click', () => { score = { ok: 0, n: 0, streak: 0 }; rebuild(); });
 
+  // 코드 띠 가리기: 앞 코드는 보여 주고(설정), 맞힐 코드는 '?', 그 뒤는 비움. 답하면 공개
+  function maskFor(i) {
+    const s = cur();
+    if (phase === 'done' || !s) return 'show';
+    if (i < s.i0) return prefs.quizPrev ? 'show' : 'hide';
+    if (i <= s.i1) return phase === 'answered' ? 'show' : 'ask';
+    return 'hide';
+  }
+
   function render() {
+    strip.setMask(maskFor);
     const s = cur();
     if (!order.length) {
       meta.textContent = '퀴즈로 낼 수 있는 구간이 없습니다. 검수를 먼저 끝내 주세요.';
@@ -203,6 +224,7 @@ export async function showQuiz(id, view) {
   // ── 재생 감시: 정해 둔 지점에서 멈추고 묻기
   let raf = 0;
   function tick() {
+    strip.update(audio.currentTime, !audio.paused);
     if (!audio.paused && audio.currentTime >= playTo && (phase === 'listening' || phase === 'answered')) {
       audio.pause();
       if (phase === 'listening') { phase = 'ask'; render(); }
