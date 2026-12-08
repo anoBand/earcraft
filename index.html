@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <title>earcraft · 검수</title>
+  <title>earcraft</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="src/style.css">
 </head>
 <body>
   <header class="top">
     <a href="#/" class="brand">earcraft</a>
-    <span class="sub">코드 검수</span>
+    <span class="sub">실제 곡으로 코드 귀 훈련</span>
   </header>
 
   <main id="view"></main>
@@ -19,7 +19,7 @@
   <template id="tpl-list">
     <section class="list">
       <h1>곡 목록</h1>
-      <p class="hint">분석과 코드표가 다른 구간을 들어 보고 정답을 고릅니다.</p>
+      <p class="hint">곡을 눌러 정답을 검수하고, 검수가 끝난 곡은 퀴즈로 연습합니다.</p>
       <ul class="songs"></ul>
     </section>
   </template>
@@ -32,6 +32,7 @@
           <h1 class="title"></h1>
           <p class="meta"></p>
         </div>
+        <a class="to-quiz switch" href="#/">퀴즈 ▶</a>
       </div>
 
       <div class="player">
@@ -58,28 +59,81 @@
       <h2 class="disputes-head"></h2>
       <ol class="disputes"></ol>
 
-      <div class="piano-panel" hidden>
-        <div class="pp-bar">
-          <button type="button" class="pp-down" aria-label="한 옥타브 아래">◀</button>
-          <span class="pp-range"></span>
-          <button type="button" class="pp-up" aria-label="한 옥타브 위">▶</button>
-          <button type="button" class="pp-labels" aria-label="건반 표시 바꾸기"></button>
-          <label class="pp-chk"><input type="checkbox" class="pp-nowchk"> 지금 코드</label>
-          <span class="pp-now"></span>
-          <label class="pp-vol">피아노 <input type="range" class="pp-vol-piano" min="0" max="1" step="0.05"></label>
-          <label class="pp-vol">곡 <input type="range" class="pp-vol-song" min="0" max="1" step="0.05"></label>
-          <button type="button" class="pp-close" aria-label="건반 닫기">✕</button>
-        </div>
-        <div class="piano-host"></div>
-        <p class="pp-hint">누르는 동안 소리가 납니다. 컴퓨터에서는 a w s e d f t g y h u j k o l p ; 키. 노란 건반은 지금 코드의 구성음(굵은 테두리는 베이스).</p>
-      </div>
-
       <div class="export">
         <button type="button" class="copy">결과 복사</button>
         <p class="hint">새로 고른 답은 이 브라우저에만 저장됩니다. 끝나면 복사해서 서버에 저장해 달라고 하세요(dev에 다른 프로젝트가 올라가면 브라우저 저장분은 지워집니다).</p>
         <textarea class="export-text" readonly hidden></textarea>
       </div>
+      <div class="piano-slot"></div>
     </section>
+  </template>
+
+  <template id="tpl-quiz">
+    <section class="quiz">
+      <div class="song-head">
+        <a href="#/" class="back" aria-label="곡 목록">‹</a>
+        <div>
+          <h1 class="title"></h1>
+          <p class="meta"></p>
+        </div>
+        <a class="to-review switch" href="#/">검수</a>
+      </div>
+
+      <div class="q-settings">
+        <div class="q-ask-wrap"><span class="hint">물을 도수</span><div class="q-ask chips"></div></div>
+        <div class="row">
+          <label><input type="checkbox" class="q-prev"> 앞 코드 알려 주기</label>
+          <select class="q-order" aria-label="순서">
+            <option value="seq">곡 순서대로</option>
+            <option value="random">무작위</option>
+          </select>
+          <select class="rate" aria-label="재생 속도">
+            <option value="1">1×</option>
+            <option value="0.85">0.85×</option>
+            <option value="0.75">0.75×</option>
+          </select>
+          <button type="button" class="piano-toggle" aria-pressed="false" aria-label="가상 피아노">🎹</button>
+          <button type="button" class="q-restart">처음부터</button>
+        </div>
+      </div>
+
+      <div class="q-card">
+        <p class="q-meta"></p>
+        <p class="q-prevchord"></p>
+        <p class="q-status"></p>
+        <div class="q-choices"></div>
+        <div class="q-result"></div>
+        <div class="row q-actions">
+          <button type="button" class="q-listen">▶ 듣기</button>
+          <button type="button" class="q-hint-i"></button>
+          <button type="button" class="q-hint-prev">🎹 앞 코드</button>
+          <button type="button" class="q-next">다음 ▶</button>
+        </div>
+      </div>
+      <p class="q-score"></p>
+      <p class="hint">코드가 바뀐 뒤 한 마디쯤 들려주고 멈춥니다. 컴퓨터에서는 숫자 키로 답, Enter로 다음, r로 다시 듣기.</p>
+
+      <details class="q-stats"><summary>기록</summary><div class="q-stats-body"></div></details>
+      <div class="piano-slot"></div>
+    </section>
+  </template>
+
+  <template id="tpl-piano">
+    <div class="piano-panel" hidden>
+      <div class="pp-bar">
+        <button type="button" class="pp-down" aria-label="한 옥타브 아래">◀</button>
+        <span class="pp-range"></span>
+        <button type="button" class="pp-up" aria-label="한 옥타브 위">▶</button>
+        <button type="button" class="pp-labels" aria-label="건반 표시 바꾸기"></button>
+        <label class="pp-chk"><input type="checkbox" class="pp-nowchk"> 지금 코드</label>
+        <span class="pp-now"></span>
+        <label class="pp-vol">피아노 <input type="range" class="pp-vol-piano" min="0" max="1" step="0.05"></label>
+        <label class="pp-vol">곡 <input type="range" class="pp-vol-song" min="0" max="1" step="0.05"></label>
+        <button type="button" class="pp-close" aria-label="건반 닫기">✕</button>
+      </div>
+      <div class="piano-host"></div>
+      <p class="pp-hint">누르는 동안 소리가 납니다. 컴퓨터에서는 a w s e d f t g y h u j k o l p ; 키.<span class="pp-hint-now"> 노란 건반은 지금 코드의 구성음(빨간 테두리는 베이스).</span></p>
+    </div>
   </template>
 
   <script type="module" src="src/app.js"></script>

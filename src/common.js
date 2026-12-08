@@ -1,0 +1,118 @@
+// 여러 화면이 같이 쓰는 것: DOM 도우미, 저장소, 설정, 코드 타임라인(검수한 답 반영), 도수 계산.
+import { parseChord, setPianoVolume } from './sound.js';
+
+export const DATA = 'data';
+export const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+
+export const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+export const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) e.append(k);
+  return e;
+};
+
+export const getJSON = async (url) => {
+  const r = await fetch(url, { cache: 'no-store' });
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  return r.json();
+};
+
+// ── 설정 (기기별)
+const PREFS = 'earcraft:prefs';
+const DEFAULT_PREFS = { pianoVol: 0.8, songVol: 1, labels: 'degree', nowChord: true, quizPrev: true, quizOrder: 'seq' };
+export const prefs = (() => {
+  try { return { ...DEFAULT_PREFS, ...JSON.parse(localStorage.getItem(PREFS)) }; } catch { return { ...DEFAULT_PREFS }; }
+})();
+export const savePrefs = () => localStorage.setItem(PREFS, JSON.stringify(prefs));
+setPianoVolume(prefs.pianoVol);
+
+// ── 검수 답 (곡별, 이 브라우저)
+const KEY = (id) => `earcraft:review:v1:${id}`;
+export const store = {
+  load(id) {
+    try { return JSON.parse(localStorage.getItem(KEY(id))) || { decisions: {} }; } catch { return { decisions: {} }; }
+  },
+  save(id, s) { localStorage.setItem(KEY(id), JSON.stringify(s)); },
+};
+
+/** 서버에 저장된 답(answers.json)을 기본으로, 이 브라우저에서 새로 고른 답이 있으면 그것을 쓴다. */
+export function loadDecisions(id, review) {
+  const state = store.load(id);
+  state.decisions = { ...(review.answers || {}), ...state.decisions };
+  return state;
+}
+
+// ── 도수
+const MAJ_RN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
+const MIN_RN = ['I', 'bII', 'II', 'III', '#III', 'IV', '#IV', 'V', 'VI', '#VI', 'VII', '#VII'];
+
+export function keyInfo(key) {
+  const [root, mode] = key.split(' ');
+  return { tonic: parseChord(root)?.pc ?? 0, minor: mode === 'minor', root };
+}
+
+export function romanOf(label, key) {
+  const c = parseChord(label);
+  if (!c) return '';
+  const { tonic, minor } = keyInfo(key);
+  const r = (minor ? MIN_RN : MAJ_RN)[(c.pc - tonic + 12) % 12];
+  return c.q === 'min' ? r.toLowerCase() : c.q === 'dim' ? r.toLowerCase() + '°' : r;
+}
+
+/** 도수 정렬용: 근음 반음 거리, 같은 근음이면 메이저 먼저. */
+export function romanOrder(r) {
+  const m = /^([b#]?)([ivIV]+)/.exec(r);
+  if (!m) return 99;
+  const base = { i: 0, ii: 2, iii: 4, iv: 5, v: 7, vi: 9, vii: 11 }[m[2].toLowerCase()] ?? 0;
+  return base + (m[1] === 'b' ? -1 : m[1] === '#' ? 1 : 0) + (m[2] === m[2].toLowerCase() ? 0.5 : 0);
+}
+
+/**
+ * 박자별 최종 코드와 상태.
+ *   ok(코드표와 분석 일치) decided(검수함) fixed(마디 직접 고침) → 믿을 수 있음
+ *   unsure(검수 안 함·모르겠음) gap(코드표 밖) auto(코드표 없음, 분석만) → 퀴즈에 쓰지 않음
+ */
+export function buildTimeline(review, decisions) {
+  const disputeByBeat = new Map();
+  for (const d of review.disputes) {
+    const first = Number(d.id.slice(1));
+    for (let i = first; i < first + d.beats; i++) disputeByBeat.set(i, d);
+  }
+  const beats = review.beats.map(([t, bar, pos, chord, roman, st], i) => {
+    const base = { i, t, bar, pos };
+    const fix = decisions[`bar${bar}`];
+    if (fix?.label) return { ...base, label: fix.label, roman: romanOf(fix.label, review.key), status: 'fixed' };
+    const d = disputeByBeat.get(i);
+    if (d) {
+      const dec = decisions[d.id];
+      if (dec?.label) return { ...base, label: dec.label, roman: dec.roman || romanOf(dec.label, review.key), status: 'decided' };
+      return { ...base, label: chord, roman, status: 'unsure' };
+    }
+    return { ...base, label: chord, roman, status: st };
+  });
+  const TRUSTED = new Set(['ok', 'decided', 'fixed']);
+  const segments = [];
+  for (const b of beats) {
+    const last = segments[segments.length - 1];
+    if (last && last.label === b.label) {
+      last.i1 = b.i;
+      last.trusted = last.trusted && TRUSTED.has(b.status);
+    } else {
+      segments.push({ i0: b.i, i1: b.i, start: b.t, bar: b.bar, label: b.label, roman: b.roman, trusted: TRUSTED.has(b.status) && b.label !== 'N' });
+    }
+  }
+  segments.forEach((s, k) => { s.end = k + 1 < segments.length ? segments[k + 1].start : review.duration; s.beats = s.i1 - s.i0 + 1; });
+  const times = beats.map((b) => b.t);
+  const beatAt = (t) => {
+    let lo = 0, hi = times.length - 1, k = -1;
+    while (lo <= hi) { const mid = (lo + hi) >> 1; if (times[mid] <= t) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+    return k;
+  };
+  return { beats, segments, beatAt, disputeByBeat };
+}

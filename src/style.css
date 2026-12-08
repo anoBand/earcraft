@@ -109,3 +109,35 @@ body.piano-open main { padding-bottom: 250px; }
 .key.black.hl::after { bottom: 16px; background: #8fb4ff; }
 .key.white.down { background: #bcd3ff; }
 .key.black.down { background: #4a6fd0; }
+
+/* 목록: 검수 / 퀴즈 */
+.songs li { display: flex; gap: 6px; align-items: stretch; }
+.songs .song-link { flex: 1; }
+.quiz-link { display: flex; align-items: center; padding: 0 14px; border-radius: 12px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; white-space: nowrap; }
+.quiz-link.off { background: var(--auto); color: var(--muted); font-weight: 400; }
+.song-head .switch { margin-left: auto; padding: 6px 12px; border: 1px solid var(--line); border-radius: 99px; text-decoration: none; white-space: nowrap; }
+
+/* 퀴즈 */
+.q-settings { margin: 12px 0; display: grid; gap: 8px; }
+.q-ask-wrap { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border-radius: 99px; padding: 4px 12px; font-weight: 600; }
+.chip small { margin-left: 4px; font-weight: 400; color: var(--muted); }
+.chip[aria-pressed=true] { background: var(--dec); border-color: var(--dec-fg); color: var(--dec-fg); }
+.q-card { padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.q-meta { margin: 0; color: var(--muted); font-size: 13px; }
+.q-prevchord { margin: 6px 0 0; font-weight: 600; }
+.q-status { margin: 6px 0 10px; font-size: 17px; font-weight: 700; min-height: 1.4em; }
+.q-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.choice { position: relative; font-size: 20px; font-weight: 700; padding: 14px 0; }
+.choice small { position: absolute; top: 2px; right: 6px; font-size: 10px; font-weight: 400; color: var(--muted); }
+.choice:disabled { opacity: .55; cursor: default; }
+.choice.right { background: var(--ok); color: var(--ok-fg); border-color: var(--ok-fg); opacity: 1; }
+.choice.wrong { background: #fbd5d0; color: #9b2c1f; border-color: #9b2c1f; opacity: 1; }
+.q-result .ok { color: var(--ok-fg); font-weight: 700; }
+.q-result .ng { color: #c0392b; font-weight: 700; }
+.q-actions .q-next { margin-left: auto; background: var(--accent); color: #fff; border-color: var(--accent); }
+.q-score { font-weight: 600; }
+.q-stats { margin-top: 16px; }
+table.stats { border-collapse: collapse; margin: 6px 0 14px; font-size: 14px; }
+table.stats th, table.stats td { border-bottom: 1px solid var(--line); padding: 4px 10px; text-align: left; }
