@@ -23,13 +23,20 @@ async function route() {
 function songItem(s) {
   const local = Object.entries(store.load(s.id).decisions).filter(([k, v]) => /^b\d+$/.test(k) && v).map(([k]) => k);
   const done = new Set([...(s.answered || []), ...local]).size;
-  const reviewed = s.disputes > 0 && done >= s.disputes;
-  const badge = s.disputes ? `검수 ${Math.min(done, s.disputes)}/${s.disputes}` : '코드표 없음';
+  const localChecks = Object.keys(store.load(s.id).decisions).filter((k) => /^s\d+$/.test(k)).length;
+  const confirmed = Math.max(s.confirmed || 0, localChecks);
+  // 퀴즈: 믿을 수 있는 코드 구간이 8개 이상이면 (서버가 센 값, 없으면 예전 규칙)
+  const reviewed = (s.quizCount ?? 0) >= 8 || (s.disputes > 0 && done >= s.disputes);
+  const parts = [];
+  if (s.disputes) parts.push(`검수 ${Math.min(done, s.disputes)}/${s.disputes}`);
+  if (s.checks > (s.disputes ? 2 : 0)) parts.push(`확인 ${Math.min(confirmed, s.checks)}/${s.checks}`);
+  const badge = parts.join(' · ') || '코드표 없음';
+  const complete = (!s.disputes || done >= s.disputes) && (!s.checks || confirmed >= s.checks);
   return el('li', {},
     el('a', { href: `#/song/${s.id}`, class: 'song-link' },
       el('strong', {}, s.title),
       el('span', { class: 'artist' }, s.artist),
-      el('span', { class: 'badge' + (reviewed ? ' done' : '') }, badge)),
+      el('span', { class: 'badge' + (complete ? ' done' : '') }, badge)),
     reviewed
       ? el('a', { href: `#/quiz/${s.id}`, class: 'quiz-link' }, '퀴즈 ▶')
       : el('span', { class: 'quiz-link off', title: '검수를 끝내면 퀴즈를 할 수 있어요' }, '퀴즈'));

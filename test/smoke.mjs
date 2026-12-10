@@ -175,8 +175,26 @@ ok((await page.inputValue('.export-text')).includes('"decisions"'), '결과 내�
 const other = await browser.newPage();
 await other.goto(BASE + '/');
 await other.click(`a[href="#/song/${songs.find((s) => !s.disputes).id}"]`);
-await other.waitForSelector('.bar.auto');
+await other.waitForSelector('.bar.auto', { state: 'attached' });
 ok((await other.textContent('.disputes-head')).includes('코드표가 없어'), '코드표 없는 곡 안내');
+
+// 빠른 귀 검수 (코드표 없는 곡)
+ok((await other.getAttribute('.tab[data-tab=confirm]', 'aria-selected')) === 'true', '코드표 없는 곡은 확인 탭부터');
+const cfTotal = Number(/\/(\d+)/.exec(await other.textContent('.cf-count'))[1]);
+ok(cfTotal > 50 && (await other.textContent('.cf-meta')).startsWith(`1/${cfTotal}`), `확인할 코드 ${cfTotal}개`);
+ok((await other.textContent('.cf-label')).length > 0 && await other.locator('.cf-alts .pick').count() >= 2, `분석 추측 ${await other.textContent('.cf-label')} + 후보 ${await other.locator('.cf-alts .pick').count()}개`);
+await other.click('.cf-ok');
+ok((await other.textContent('.cf-meta')).startsWith(`2/${cfTotal}`) && (await other.textContent('.cf-count')).startsWith('1/'), '✓ 누르면 다음 코드로');
+const altLabel = await other.locator('.cf-alts .pick b').first().textContent();
+await other.locator('.cf-alts .pick').first().click();
+ok((await other.textContent('.cf-count')).startsWith('2/'), `후보 고르기: ${altLabel}`);
+await other.click('.cf-back');
+ok((await other.textContent('.cf-meta')).includes('확인함') && await other.locator('.cf-alts .opt.chosen').count() === 1, '◀ 이전: 고른 후보 표시');
+await other.click('.tab[data-tab=bars]');
+ok((await other.locator('.bar.decided').count()) >= 1, '확인한 마디는 검수함 색');
+ok((await other.locator('.bar').nth(0).textContent()).length > 0, '마디 칸에 확인한 코드');
+await other.click('.tab[data-tab=confirm]');
+await other.screenshot({ path: `${SHOTS}/confirm.png` });
 
 // 퀴즈
 await page.goto(BASE + '/');
@@ -264,6 +282,14 @@ if (!hasApi) {
   await page.waitForFunction(() => document.querySelector('.sheet-msg').textContent.includes('다시 비교'), null, { timeout: 60000 });
   await page.waitForFunction(() => document.querySelector('.disputes-head')?.textContent.includes('코드표가 없어'), null, { timeout: 10000 });
   ok(true, '코드표를 떼면 다시 분석만');
+  await page.waitForSelector('.tab[data-tab=confirm]:not([hidden])');
+  ok((await page.getAttribute('.tab[data-tab=confirm]', 'aria-selected')) === 'true', '코드표 떼면 확인 탭');
+  await page.click('.cf-ok'); await page.click('.cf-ok'); await page.click('.cf-ok');
+  await page.waitForFunction(() => document.querySelector('.save-state').textContent.includes('저장됨'), null, { timeout: 10000 });
+  ok(true, '확인한 답도 서버에 저장');
+  await page.goto(BASE + '/'); await page.waitForSelector('.songs li');
+  const jmBadge = await page.textContent(`.songs a[href="#/song/${jm}"] .badge`);
+  ok(/확인 3\//.test(jmBadge), `목록에 확인 진행: ${jmBadge}`);
   await page.screenshot({ path: `${SHOTS}/api-review.png` });
 }
 

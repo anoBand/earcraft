@@ -53,6 +53,7 @@
       <div class="tabs" role="tablist">
         <button type="button" class="tab" role="tab" data-tab="bars">마디</button>
         <button type="button" class="tab" role="tab" data-tab="disputes">검수 <span class="tab-count"></span></button>
+        <button type="button" class="tab" role="tab" data-tab="confirm" hidden>확인 <span class="cf-count"></span></button>
       </div>
 
       <div class="pane" data-pane="bars">
@@ -61,6 +62,30 @@
         </div>
         <div class="bar-detail" hidden></div>
         <div class="bars"></div>
+      </div>
+
+      <div class="pane" data-pane="confirm" hidden>
+        <div class="cf-card">
+          <p class="cf-meta"></p>
+          <p class="cf-prev"></p>
+          <div class="cf-guess"><span class="hint">분석:</span> <b class="cf-label"></b> <small class="cf-roman"></small>
+            <button type="button" class="cf-hear-guess" aria-label="분석 코드 피아노로 듣기">🎹</button></div>
+          <button type="button" class="cf-ok">✓ 맞아요</button>
+          <p class="hint cf-alt-hint">틀렸으면 고르세요 (🎹로 먼저 들어 볼 수 있어요)</p>
+          <div class="cf-alts opts"></div>
+          <div class="row">
+            <input type="text" class="cf-other" placeholder="다른 코드" aria-label="다른 코드">
+            <button type="button" class="cf-other-hear">🎹</button>
+            <button type="button" class="cf-other-ok">이걸로</button>
+            <button type="button" class="cf-unknown">모르겠음</button>
+          </div>
+          <div class="row cf-nav">
+            <button type="button" class="cf-back">◀ 이전</button>
+            <button type="button" class="cf-replay">↻ 다시 듣기</button>
+            <button type="button" class="cf-skip">건너뛰기 ▶</button>
+          </div>
+        </div>
+        <p class="hint">코드가 바뀔 때마다 들려주고 멈춥니다. 확인한 곳은 바로 퀴즈에 쓰여요. 코드표가 있으면 [검수] 탭에서 붙이면 확인할 양이 크게 줄어요.</p>
       </div>
 
       <div class="pane" data-pane="disputes" hidden>

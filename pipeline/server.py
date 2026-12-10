@@ -21,8 +21,8 @@ PUB = os.environ.get('PUB', '/pub')
 PORT = int(os.environ.get('PORT', '8000'))
 MAX_BODY = 256 * 1024
 ID_RE = re.compile(r'^[A-Za-z0-9_-]{11}$')
-KEY_RE = re.compile(r'^(b\d{1,5}|bar\d{1,4})$')
-CHOICES = {'sheet', 'analysis', 'hold', 'other', 'unknown', 'manual'}
+KEY_RE = re.compile(r'^(b\d{1,5}|s\d{1,5}|bar\d{1,4})$')
+CHOICES = {'sheet', 'analysis', 'hold', 'other', 'unknown', 'manual', 'ok', 'alt'}
 
 jobs = {}                      # id → {id, state, step, error, title, at}
 jobs_lock = threading.Lock()
@@ -106,6 +106,8 @@ def clean_decisions(d):
             item['roman'] = roman
         if isinstance(v.get('at'), (int, float)):
             item['at'] = int(v['at'])
+        if isinstance(v.get('n'), int) and 0 < v['n'] <= 256:
+            item['n'] = v['n']
         out[str(k)] = item
     return out
 

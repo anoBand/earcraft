@@ -275,3 +275,17 @@ body.in-song main { padding: 0 12px; }
 .sheet-box { margin: 0 0 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .sheet-box summary { cursor: pointer; font-weight: 600; }
 .sheet-box textarea { width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.4 ui-monospace, monospace; background: var(--bg); }
+
+/* 빠른 귀 검수 */
+.cf-card { padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 8px; }
+.cf-card [hidden] { display: none !important; }
+.cf-meta { margin: 0; color: var(--muted); font-size: 13px; }
+.cf-prev { margin: 0; font-weight: 600; }
+.cf-guess { display: flex; align-items: baseline; gap: 8px; }
+.cf-guess b { font-size: 34px; }
+.cf-guess small { font-size: 16px; color: var(--muted); }
+.cf-guess button { margin-left: auto; }
+.cf-ok { height: 56px; font-size: 20px; font-weight: 700; background: var(--ok); color: var(--ok-fg); border-color: var(--ok-fg); border-radius: 12px; }
+.cf-ok.chosen { outline: 3px solid var(--ok-fg); }
+.cf-alt-hint { margin: 0; }
+.cf-nav button { flex: 1; }

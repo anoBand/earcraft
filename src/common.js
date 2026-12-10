@@ -115,6 +115,7 @@ export function romanOrder(r) {
 /**
  * 박자별 최종 코드와 상태.
  *   ok(코드표와 분석 일치) decided(검수함) fixed(마디 직접 고침) → 믿을 수 있음
+ *   confirmed(빠른 귀 검수로 확인) → 믿을 수 있음
  *   unsure(검수 안 함·모르겠음) gap(코드표 밖) auto(코드표 없음, 분석만) → 퀴즈에 쓰지 않음
  */
 export function buildTimeline(review, decisions) {
@@ -122,6 +123,11 @@ export function buildTimeline(review, decisions) {
   for (const d of review.disputes) {
     const first = Number(d.id.slice(1));
     for (let i = first; i < first + d.beats; i++) disputeByBeat.set(i, d);
+  }
+  const checkByBeat = new Map();      // 빠른 귀 검수 답(s<첫 박>, n박)
+  for (const [k, v] of Object.entries(decisions)) {
+    const m = /^s(\d+)$/.exec(k);
+    if (m && v) for (let i = Number(m[1]); i < Number(m[1]) + (v.n || 1); i++) checkByBeat.set(i, v);
   }
   const beats = review.beats.map(([t, bar, pos, chord, roman, st], i) => {
     const base = { i, t, bar, pos };
@@ -133,9 +139,14 @@ export function buildTimeline(review, decisions) {
       if (dec?.label) return { ...base, label: dec.label, roman: dec.roman || romanOf(dec.label, review.key), status: 'decided' };
       return { ...base, label: chord, roman, status: 'unsure' };
     }
+    const chk = (st === 'auto' || st === 'gap') && checkByBeat.get(i);
+    if (chk) {
+      if (chk.label) return { ...base, label: chk.label, roman: chk.roman || romanOf(chk.label, review.key), status: 'confirmed' };
+      return { ...base, label: chord, roman, status: 'unsure' };
+    }
     return { ...base, label: chord, roman, status: st };
   });
-  const TRUSTED = new Set(['ok', 'decided', 'fixed']);
+  const TRUSTED = new Set(['ok', 'decided', 'fixed', 'confirmed']);
   const segments = [];
   for (const b of beats) {
     const last = segments[segments.length - 1];

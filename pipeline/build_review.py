@@ -8,6 +8,9 @@
 review.json
   beats:    [[시각, 마디, 박 위치, 코드, 도수, 상태], ...]   상태: ok(코드표와 일치) diff(불일치) gap(코드표 없음) auto(코드표 없이 분석만)
   disputes: 검수할 구간. 연속 박자를 묶고, 선택지(코드표/분석)와 재생 구간(start~end)을 준다.
+  checks:   코드표가 덮지 않는 박자(코드표 없음·앞뒤)의 분석 코드 구간마다 하나. 귀로 확인한다(빠른 귀 검수).
+            답 키 s<첫 박>, 후보: 다른 모델의 답 + 헷갈리기 쉬운 코드(iii↔I, 관계조, 같은 근음 메이저/마이너)
+  quizCount: 퀴즈에 쓸 수 있는(믿을 수 있는) 코드 구간 수
 """
 import json, os, sys
 
@@ -91,10 +94,75 @@ def main():
                              'start': round(d['start'], 2), 'end': round(d['end'], 2),
                              'section': f.get('section') or beats[max(0, d['first'] - 1)].get('section') or '', 'options': opts})
 
+    # ── 빠른 귀 검수: 코드표가 덮지 않는 박자(auto, gap)를 분석 코드 구간으로 나눈다
+    dc_by_beat = [b.get('dc') for b in an['beats']]
+    def name_of(pc, minor):
+        return NAMES[pc % 12] + ('m' if minor else '')
+    def alternatives(label, i0, i1):
+        c = parse_chord(label) if label not in (None, 'N') else None
+        out = []
+        dc = madmom_chord(max(set(dc_by_beat[i0:i1 + 1]), key=dc_by_beat[i0:i1 + 1].count) or 'N')
+        if dc:
+            out.append(name_of(dc['pc'], dc['q'] == 'min'))
+        if c:
+            r, minor = c['pc'], c['q'] == 'min'
+            out += [name_of(r + 8, False), name_of(r + 3, False), name_of(r, False)] if minor \
+                else [name_of(r + 4, True), name_of(r + 9, True), name_of(r, True)]
+        seen, res = {label}, []
+        for a in out:
+            if a not in seen:
+                seen.add(a)
+                res.append({'label': a, 'roman': roman(a)})
+        return res[:4]
+    checks, k = [], 0
+    while k < len(beats):
+        if beats[k]['st'] not in ('auto', 'gap'):
+            k += 1
+            continue
+        j = k
+        while j + 1 < len(beats) and beats[j + 1]['st'] in ('auto', 'gap') and beats[j + 1]['chord'] == beats[k]['chord']:
+            j += 1
+        lab = beats[k]['chord']
+        if lab != 'N':
+            checks.append({'id': f's{k}', 'i0': k, 'n': j - k + 1, 'bar': beats[k]['bar'], 'start': round(beats[k]['t'], 2),
+                           'end': round(ends[j], 2), 'label': lab, 'roman': roman(lab), 'alts': alternatives(lab, k, j)})
+        k = j + 1
+
     ans_path = os.path.join(src, 'answers.json')
     answers = json.load(open(ans_path)).get('decisions', {}) if os.path.exists(ans_path) else {}
-    ids = {d['id'] for d in out_disputes}
+    ids = {d['id'] for d in out_disputes} | {c['id'] for c in checks}
     answers = {k: v for k, v in answers.items() if k in ids or k.startswith('bar')}   # 검수 구간이 바뀌면 옛 답은 버림
+
+    # 퀴즈에 쓸 수 있는 코드 구간 수(화면의 buildTimeline과 같은 규칙)
+    final = []
+    dispute_of = {}
+    for d in out_disputes:
+        for x in range(int(d['id'][1:]), int(d['id'][1:]) + d['beats']):
+            dispute_of[x] = d['id']
+    check_of = {}
+    for c in checks:
+        for x in range(c['i0'], c['i0'] + c['n']):
+            check_of[x] = c['id']
+    for i, b in enumerate(beats):
+        fix = answers.get(f"bar{b['bar']}")
+        dec = answers.get(dispute_of.get(i)) or answers.get(check_of.get(i))
+        if fix and fix.get('label'):
+            final.append((fix['label'], True))
+        elif dec:
+            final.append((dec.get('label') or b['chord'], bool(dec.get('label'))))
+        else:
+            final.append((b['chord'], b['st'] == 'ok'))
+    quiz_count, k = 0, 0
+    beat_len = 60 / an['bpm']
+    while k < len(final):
+        j = k
+        trusted = final[k][1]
+        while j + 1 < len(final) and final[j + 1][0] == final[k][0]:
+            j += 1
+            trusted = trusted and final[j][1]
+        if trusted and final[k][0] != 'N' and ends[j] - beats[k]['t'] >= beat_len * 0.5:
+            quiz_count += 1
+        k = j + 1
 
     review = {
         'id': info['id'], 'title': info.get('track') or info.get('title'), 'artist': info.get('artist') or info.get('uploader'),
@@ -104,6 +172,8 @@ def main():
         'beats': [[round(b['t'], 2), b['bar'], b['pos'], b['chord'], roman(b['chord']), b['st']] for b in beats],
         'disputes': out_disputes,
         'answers': answers,
+        'checks': checks,
+        'quizCount': quiz_count,
     }
     os.makedirs(out, exist_ok=True)
     json.dump(review, open(os.path.join(out, 'review.json'), 'w'), ensure_ascii=False, separators=(',', ':'))

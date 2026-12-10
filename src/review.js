@@ -39,7 +39,11 @@ export async function showReview(id, view) {
   }
   tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
   const pending = review.disputes.filter((d) => !state.decisions[d.id]).length;
-  showTab(review.disputes.length && pending ? 'disputes' : 'bars');
+  const checks = review.checks || [];
+  const hasConfirm = checks.length >= 3;
+  node.querySelector('.tab[data-tab=confirm]').hidden = !hasConfirm;
+  const checksPending = checks.filter((c) => !state.decisions[c.id]).length;
+  showTab(review.disputes.length && pending ? 'disputes' : hasConfirm && checksPending && !review.disputes.length ? 'confirm' : 'bars');
   $('.to-quiz').href = `#/quiz/${id}`;
 
   const audio = new Audio(`${DATA}/${id}/audio.m4a`);
@@ -132,10 +136,11 @@ export async function showReview(id, view) {
   }
 
   const barEls = [];
-  let curBar = -1, raf = 0;
+  let curBar = -1, raf = 0, stopAt = 0;
   function tick() {
     const t = audio.currentTime;
     if (loop && !audio.paused && t >= loop.end) audio.currentTime = loop.start;
+    if (stopAt && !audio.paused && t >= stopAt) { audio.pause(); stopAt = 0; }
     if (document.activeElement !== seek) seek.value = t;
     time.textContent = fmt(t);
     drawer.update(t);
@@ -164,6 +169,7 @@ export async function showReview(id, view) {
     const fixed = state.decisions[`bar${b.n}`];
     if (ds.size) return [...ds].every((d) => state.decisions[d.id]) ? 'decided' : 'dispute';
     if (fixed) return 'decided';
+    if (b.beats.some((x) => tl.beats[x.i].status === 'confirmed')) return 'decided';   // 귀로 확인함
     return b.beats.every((x) => x.st === 'auto') ? 'auto' : b.beats.some((x) => x.st === 'gap') ? 'gap' : 'ok';
   }
   function barLabel(b) {
@@ -218,7 +224,7 @@ export async function showReview(id, view) {
     view.querySelector('.tab-count').textContent = review.disputes.length ? `${done}/${review.disputes.length}` : '';
     head.textContent = review.disputes.length
       ? `검수 ${done}/${review.disputes.length}${nSaved ? ` (서버에 저장된 답 ${nSaved}개)` : ''}`
-      : '코드표가 없어 검수할 구간이 없습니다. 틀린 마디는 눌러서 직접 고칠 수 있어요.';
+      : '코드표가 없어요. [확인] 탭에서 귀로 확인하거나, 위에서 코드표를 붙이세요. 틀린 마디는 [마디] 탭에서 직접 고칠 수도 있어요.';
   }
   // ── 서버 저장: 답을 고르면 잠깐 뒤 서버에 저장(실패하면 브라우저에만 남고 다음에 다시 시도)
   let apiReady = false, saveTimer = 0, saveState = '';
@@ -297,6 +303,79 @@ export async function showReview(id, view) {
     cards.set(d.id, card);
   }
 
+  // ── 빠른 귀 검수: 코드가 바뀔 때마다 들려주고 분석의 추측을 ✓ 하거나 후보에서 고른다
+  const barDur = (60 / review.bpm) * (review.beatsPerBar || 4);
+  let cfIdx = Math.max(0, checks.findIndex((c) => !state.decisions[c.id]));
+  const cf = (q) => node.querySelector(q) || view.querySelector(q);
+  function cfCount() {
+    const n = checks.filter((c) => state.decisions[c.id]).length;
+    cf('.cf-count').textContent = `${n}/${checks.length}`;
+    return n;
+  }
+  function cfPlay() {
+    const c = checks[cfIdx];
+    if (!c) return;
+    const p = tl.segments.find((g) => c.i0 - 1 >= g.i0 && c.i0 - 1 <= g.i1);
+    const from = Math.max(0, p ? Math.max(p.start, c.start - barDur) : c.start - barDur);
+    if (loop) setLoop(null);
+    audio.currentTime = from;
+    stopAt = Math.min(c.end, c.start + barDur) + 0.05;
+    strip.follow();
+    audio.play().catch(() => {});
+  }
+  function cfRender() {
+    const n = cfCount();
+    const c = checks[cfIdx];
+    if (!c) {
+      cf('.cf-meta').textContent = `다 확인했어요 (${n}/${checks.length}). 퀴즈에서 연습해 보세요.`;
+      for (const q of ['.cf-prev', '.cf-guess', '.cf-ok', '.cf-alt-hint', '.cf-alts']) cf(q).hidden = true;
+      return;
+    }
+    for (const q of ['.cf-prev', '.cf-guess', '.cf-ok', '.cf-alt-hint', '.cf-alts']) cf(q).hidden = false;
+    const dec = state.decisions[c.id];
+    const prev = c.i0 > 0 ? tl.beats[c.i0 - 1] : null;
+    cf('.cf-meta').textContent = `${cfIdx + 1}/${checks.length} · ${c.bar}마디 · ${fmt(c.start)} · ${c.n}박${dec ? ' · 확인함' : ''}`;
+    cf('.cf-prev').textContent = prev ? `앞 코드: ${prev.label}${prev.roman ? ' · ' + prev.roman : ''}` : '곡의 첫 코드';
+    cf('.cf-label').textContent = c.label;
+    cf('.cf-roman').textContent = c.roman;
+    cf('.cf-ok').classList.toggle('chosen', dec?.choice === 'ok');
+    cf('.cf-alts').replaceChildren(...c.alts.map((a) => el('div', { class: 'opt' + (dec?.label === a.label && dec.choice === 'alt' ? ' chosen' : '') },
+      el('button', { type: 'button', class: 'pick', onclick: () => cfDecide({ choice: 'alt', label: a.label, roman: a.roman }) },
+        el('b', {}, a.label), el('small', {}, a.roman)),
+      el('button', { type: 'button', class: 'hear', 'aria-label': `${a.label} 피아노로 듣기`, onclick: () => drawer.hear(a.label) }, '🎹'))));
+    cf('.cf-other').value = dec?.choice === 'other' ? dec.label : '';
+  }
+  function cfDecide(dec) {
+    const c = checks[cfIdx];
+    state.decisions[c.id] = { ...dec, n: c.n, at: Date.now() };
+    store.save(id, state);
+    scheduleSave();
+    changed();
+    renderBars();
+    // 다음 확인 안 한 곳으로 (없으면 그다음)
+    const next = checks.findIndex((x, k) => k > cfIdx && !state.decisions[x.id]);
+    cfIdx = next >= 0 ? next : cfIdx + 1;
+    cfRender();
+    if (checks[cfIdx]) cfPlay(); else audio.pause();
+  }
+  if (hasConfirm) {
+    cf('.cf-ok').addEventListener('click', () => { const c = checks[cfIdx]; cfDecide({ choice: 'ok', label: c.label, roman: c.roman }); });
+    cf('.cf-hear-guess').addEventListener('click', () => drawer.hear(checks[cfIdx]?.label));
+    cf('.cf-replay').addEventListener('click', cfPlay);
+    cf('.cf-back').addEventListener('click', () => { cfIdx = Math.max(0, cfIdx - 1); cfRender(); cfPlay(); });
+    cf('.cf-skip').addEventListener('click', () => { cfIdx = Math.min(checks.length, cfIdx + 1); cfRender(); if (checks[cfIdx]) cfPlay(); });
+    const other = cf('.cf-other');
+    other.addEventListener('input', () => other.setCustomValidity(''));
+    cf('.cf-other-hear').addEventListener('click', () => drawer.hear(other.value));
+    cf('.cf-other-ok').addEventListener('click', () => {
+      const v = other.value.trim();
+      if (!parseChord(v)) { other.setCustomValidity('코드 이름을 읽지 못했어요'); other.reportValidity(); return; }
+      cfDecide({ choice: 'other', label: v });
+    });
+    cf('.cf-unknown').addEventListener('click', () => cfDecide({ choice: 'unknown', label: null }));
+    cfRender();
+  }
+
   // ── 내보내기
   $('.copy').addEventListener('click', async () => {
     const out = JSON.stringify({ id, title: review.title, exportedAt: new Date().toISOString(), decisions: state.decisions }, null, 1);
@@ -322,7 +401,7 @@ export async function showReview(id, view) {
     const box = view.querySelector('.sheet-box'), ta = box.querySelector('textarea'), msg = box.querySelector('.sheet-msg');
     box.hidden = false;
     try { ta.value = (await api('GET', `songs/${id}/sheet`)).sheet; } catch { /* 없으면 빈칸 */ }
-    if (!review.disputes.length && !ta.value) { box.open = true; showTab('disputes'); }
+    if (!review.disputes.length && !ta.value && !hasConfirm) { box.open = true; showTab('disputes'); }
     box.querySelector('.sheet-save').addEventListener('click', async (e) => {
       e.target.disabled = true;
       try {
