@@ -114,13 +114,17 @@ def main():
                 seen.add(a)
                 res.append({'label': a, 'roman': roman(a)})
         return res[:4]
+    in_dispute = set()
+    for d in out_disputes:
+        in_dispute.update(range(int(d['id'][1:]), int(d['id'][1:]) + d['beats']))
+    checkable = lambda x: beats[x]['st'] in ('auto', 'gap') and x not in in_dispute   # 검수 구간과 겹치지 않게
     checks, k = [], 0
     while k < len(beats):
-        if beats[k]['st'] not in ('auto', 'gap'):
+        if not checkable(k):
             k += 1
             continue
         j = k
-        while j + 1 < len(beats) and beats[j + 1]['st'] in ('auto', 'gap') and beats[j + 1]['chord'] == beats[k]['chord']:
+        while j + 1 < len(beats) and checkable(j + 1) and beats[j + 1]['chord'] == beats[k]['chord']:
             j += 1
         lab = beats[k]['chord']
         if lab != 'N':

@@ -289,3 +289,6 @@ body.in-song main { padding: 0 12px; }
 .cf-ok.chosen { outline: 3px solid var(--ok-fg); }
 .cf-alt-hint { margin: 0; }
 .cf-nav button { flex: 1; }
+
+.disputes > .dispute.here { box-shadow: 0 0 0 2px var(--accent); }
+.bar.decided.part { background: linear-gradient(135deg, var(--dec) 55%, var(--auto) 55%); }

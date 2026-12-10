@@ -206,6 +206,24 @@ ok((await other.locator('.bar').nth(0).textContent()).length > 0, '마디 칸에
 await other.click('.tab[data-tab=confirm]');
 await other.screenshot({ path: `${SHOTS}/confirm.png` });
 
+// 탭 간 동기화: 마디로 옮기면 확인 카드도 따라오고, 마디를 고치면 그 안의 확인 항목이 정해진 것으로
+const cfBar = async () => Number(/· (\d+)마디/.exec(await other.textContent('.cf-meta'))[1]);
+const cfDone = async () => Number(/^(\d+)\//.exec(await other.textContent('.cf-count'))[1]);
+await other.click('.tab[data-tab=bars]');
+await other.locator('.bar').nth(9).click();
+await other.click('.tab[data-tab=confirm]');
+const cfb10 = await cfBar();
+ok(cfb10 >= 10 && cfb10 <= 11, `10마디를 누르면 확인 카드도 그 자리로 (${cfb10}마디)`);
+const cfBefore = await cfDone();
+await other.click('.tab[data-tab=bars]');
+await other.locator('.bar').nth(11).click();
+await other.fill('.bar-detail input', 'E');
+await other.click('.bar-detail >> text=고치기 저장');
+await other.click('.tab[data-tab=confirm]');
+ok((await other.textContent('.cf-meta')).includes('마디에서 고침'), `마디를 고치면 확인 카드에 표시: ${await other.textContent('.cf-meta')}`);
+ok(await cfDone() > cfBefore, `확인 개수도 늘어남 ${cfBefore} → ${await cfDone()}`);
+ok((await other.textContent('.nb-label')) !== 'N' && !(await other.textContent('.nx-label')).includes('다음 N'), '다음 코드에 N 안 나옴');
+
 // 퀴즈
 await page.goto(BASE + '/');
 await page.waitForSelector('.songs li');

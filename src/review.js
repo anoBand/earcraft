@@ -62,7 +62,7 @@ export async function showReview(id, view) {
   playBtn.addEventListener('click', () => (audio.paused ? audio.play() : audio.pause()));
   audio.addEventListener('play', () => { playBtn.textContent = '❚❚'; playBtn.setAttribute('aria-label', '일시 정지'); });
   audio.addEventListener('pause', () => { playBtn.textContent = '▶'; playBtn.setAttribute('aria-label', '재생'); });
-  seek.addEventListener('input', () => { audio.currentTime = Number(seek.value); strip?.follow(); });
+  seek.addEventListener('input', () => { audio.currentTime = Number(seek.value); strip?.follow(); syncTo(Number(seek.value)); });
   rate.addEventListener('change', () => { audio.playbackRate = Number(rate.value); });
 
   // ── 가상 피아노 (지금 코드 = 검수한 답 반영)
@@ -74,16 +74,17 @@ export async function showReview(id, view) {
   // 밀어서 이동: 미는 동안은 멈추고, 놓으면 원래 재생 중이었으면 이어서 재생
   let wasPlaying = false;
   strip = createStrip({
-    onSeek: (t) => { audio.currentTime = t; },
+    onSeek: (t) => { audio.currentTime = t; syncTo(t); },
     onScrub: (t, phase) => {
       if (phase === 'start') { wasPlaying = !audio.paused; if (loop) setLoop(null); audio.pause(); }
       audio.currentTime = t;
-      if (phase === 'end' && wasPlaying) audio.play();
+      if (phase === 'end') { syncTo(t); if (wasPlaying) audio.play(); }
     },
   });
   $('.strip-slot').append(strip.el);
   strip.setBeats(tl.beats);
-  const changed = () => { tl = buildTimeline(review, state.decisions); drawer.refresh(); strip.setBeats(tl.beats); nowKey = ''; };
+  // 답이 바뀌면 타임라인을 다시 만들고 모든 탭(마디·검수·확인), 띠, 개수를 함께 다시 그린다
+  const changed = () => { tl = buildTimeline(review, state.decisions); drawer.refresh(); strip.setBeats(tl.beats); nowKey = ''; renderAll(); };
 
   const loopBarBtn = $('.loop-bar');
   function setLoop(l) {
@@ -104,7 +105,7 @@ export async function showReview(id, view) {
 
   // ── 아래 재생 바: 마디 단위 이동, 지금 마디 반복
   const barIndexAt = (t) => { t += 0.03; const k = bars.findIndex((b) => t >= b.start && t < b.end); return k < 0 ? (t < bars[0].start ? 0 : bars.length - 1) : k; };
-  function goBar(k) { k = Math.max(0, Math.min(bars.length - 1, k)); if (loop) setLoop(null); audio.currentTime = bars[k].start; strip.follow(); }
+  function goBar(k) { k = Math.max(0, Math.min(bars.length - 1, k)); if (loop) setLoop(null); audio.currentTime = bars[k].start; strip.follow(); syncTo(bars[k].start); }
   $('.prev-bar').addEventListener('click', () => {
     const t = audio.currentTime, k = barIndexAt(t);
     goBar(t - bars[k].start > 0.6 ? k : k - 1);     // 마디 시작 근처면 앞 마디로
@@ -124,7 +125,8 @@ export async function showReview(id, view) {
     const i = tl.beatAt(t);
     const segs = tl.segments;
     const k = i < 0 ? -1 : segs.findIndex((g) => i >= g.i0 && i <= g.i1);
-    const nowSeg = segs[k], nextSeg = segs[k + 1] ?? (i < 0 ? segs[0] : null);
+    const nowSeg = segs[k];
+    const nextSeg = segs.slice(k + 1).find((g) => g.label !== 'N') ?? null;   // '코드 없음'(N)은 건너뜀
     const left = nextSeg ? Math.max(1, Math.ceil(nextSeg.i0 - strip.beatPos(t))) : 0;
     const key = `${k}|${left}`;
     if (key === nowKey) return;
@@ -164,14 +166,17 @@ export async function showReview(id, view) {
   // ── 마디 격자
   const grid = $('.bars');
   const detail = $('.bar-detail');
+  // 마디 색은 타임라인(우선순위: 마디 고치기 > 검수 답 > 확인 답 > 분석) 상태 하나로 정한다
   function barClass(b) {
-    const ds = new Set(b.beats.map((x) => disputeByBeat.get(x.i)).filter(Boolean));
-    const fixed = state.decisions[`bar${b.n}`];
-    if (ds.size) return [...ds].every((d) => state.decisions[d.id]) ? 'decided' : 'dispute';
-    if (fixed) return 'decided';
-    if (b.beats.some((x) => tl.beats[x.i].status === 'confirmed')) return 'decided';   // 귀로 확인함
-    return b.beats.every((x) => x.st === 'auto') ? 'auto' : b.beats.some((x) => x.st === 'gap') ? 'gap' : 'ok';
+    const sts = b.beats.map((x) => tl.beats[x.i].status);
+    if (sts.includes('unsure')) return 'dispute';
+    if (sts.some((x) => x === 'decided' || x === 'fixed' || x === 'confirmed')) return sts.some((x) => x === 'auto' || x === 'gap') ? 'decided part' : 'decided';
+    return sts.every((x) => x === 'ok') ? 'ok' : 'auto';
   }
+  // 검수·확인 항목이 마디 고치기로 이미 정해졌는지(그 박이 모두 고친 마디 안)
+  const coveredByFix = (i0, n) => { for (let i = i0; i < i0 + n; i++) if (tl.beats[i].status !== 'fixed') return false; return true; };
+  const disputeDone = (d) => !!state.decisions[d.id] || coveredByFix(Number(d.id.slice(1)), d.beats);
+  const checkDone = (c) => !!state.decisions[c.id] || coveredByFix(c.i0, c.n);
   function barLabel(b) {
     return collapse(b.beats.map((x) => ({ chord: tl.beats[x.i].label, roman: tl.beats[x.i].roman })));
   }
@@ -189,6 +194,7 @@ export async function showReview(id, view) {
   function openBar(b) {
     audio.currentTime = b.start;
     strip.follow();
+    syncTo(b.start);
     const fixed = state.decisions[`bar${b.n}`];
     const input = el('input', { type: 'text', placeholder: '예: E 또는 C#m F#m E E', value: fixed?.text || fixed?.label || '', 'aria-label': '이 마디 코드' });
     detail.hidden = false;
@@ -224,7 +230,7 @@ export async function showReview(id, view) {
   const list = $('.disputes');
   const head = $('.disputes-head');
   function renderHead() {
-    const done = review.disputes.filter((d) => state.decisions[d.id]).length;
+    const done = review.disputes.filter(disputeDone).length;
     const nSaved = review.disputes.filter((d) => saved[d.id]).length;
     view.querySelector('.tab-count').textContent = review.disputes.length ? `${done}/${review.disputes.length}` : '';
     head.textContent = review.disputes.length
@@ -283,11 +289,13 @@ export async function showReview(id, view) {
     const isSaved = saved[d.id] && JSON.stringify(saved[d.id]) === JSON.stringify(dec);
     const other = el('input', { type: 'text', placeholder: '다른 코드', value: dec?.choice === 'other' ? dec.label : '', 'aria-label': '다른 코드' });
     other.addEventListener('input', () => other.setCustomValidity(''));
-    const card = el('li', { class: 'dispute' + (dec ? ' has-dec' : ''), id: `d-${d.id}` },
+    const byFix = !dec && coveredByFix(Number(d.id.slice(1)), d.beats);
+    const card = el('li', { class: 'dispute' + (dec || byFix ? ' has-dec' : '') + (hereId === d.id ? ' here' : ''), id: `d-${d.id}` },
       el('div', { class: 'd-head' },
         el('strong', {}, d.bar === d.lastBar ? `${d.bar}마디` : `${d.bar}–${d.lastBar}마디`),
         el('span', {}, ` · ${fmt(d.start)} · ${d.beats}박${d.section ? ' · ' + d.section : ''}`),
         isSaved ? el('span', { class: 'saved' }, '저장됨') : null,
+        byFix ? el('span', { class: 'saved' }, `마디에서 고침: ${tl.beats[Number(d.id.slice(1))].label}`) : null,
         loopBtn),
       el('div', { class: 'opts' }, d.options.map((o) => el('div', { class: 'opt' + (dec?.choice === o.src ? ' chosen' : '') },
         el('button', { type: 'button', class: 'pick', onclick: () => decide(d, { choice: o.src, label: o.label, roman: o.roman }) },
@@ -310,10 +318,10 @@ export async function showReview(id, view) {
 
   // ── 빠른 귀 검수: 코드가 바뀔 때마다 들려주고 분석의 추측을 ✓ 하거나 후보에서 고른다
   const barDur = (60 / review.bpm) * (review.beatsPerBar || 4);
-  let cfIdx = Math.max(0, checks.findIndex((c) => !state.decisions[c.id]));
+  let cfIdx = Math.max(0, checks.findIndex((c) => !checkDone(c)));
   const cf = (q) => node.querySelector(q) || view.querySelector(q);
   function cfCount() {
-    const n = checks.filter((c) => state.decisions[c.id]).length;
+    const n = checks.filter(checkDone).length;
     cf('.cf-count').textContent = `${n}/${checks.length}`;
     return n;
   }
@@ -339,7 +347,8 @@ export async function showReview(id, view) {
     for (const q of ['.cf-prev', '.cf-guess', '.cf-ok', '.cf-alt-hint', '.cf-alts']) cf(q).hidden = false;
     const dec = state.decisions[c.id];
     const prev = c.i0 > 0 ? tl.beats[c.i0 - 1] : null;
-    cf('.cf-meta').textContent = `${cfIdx + 1}/${checks.length} · ${c.bar}마디 · ${fmt(c.start)} · ${c.n}박${dec ? ' · 확인함' : ''}`;
+    const byFix = !dec && coveredByFix(c.i0, c.n);
+    cf('.cf-meta').textContent = `${cfIdx + 1}/${checks.length} · ${c.bar}마디 · ${fmt(c.start)} · ${c.n}박${dec ? ' · 확인함' : byFix ? ` · 마디에서 고침(${tl.beats[c.i0].label})` : ''}`;
     cf('.cf-prev').textContent = prev ? `앞 코드: ${prev.label}${prev.roman ? ' · ' + prev.roman : ''}` : '곡의 첫 코드';
     cf('.cf-label').textContent = c.label;
     cf('.cf-roman').textContent = c.roman;
@@ -358,7 +367,7 @@ export async function showReview(id, view) {
     changed();
     renderBars();
     // 다음 확인 안 한 곳으로 (없으면 그다음)
-    const next = checks.findIndex((x, k) => k > cfIdx && !state.decisions[x.id]);
+    const next = checks.findIndex((x, k) => k > cfIdx && !checkDone(x));
     cfIdx = next >= 0 ? next : cfIdx + 1;
     cfRender();
     if (checks[cfIdx]) cfPlay(); else audio.pause();
@@ -379,6 +388,30 @@ export async function showReview(id, view) {
     });
     cf('.cf-unknown').addEventListener('click', () => cfDecide({ choice: 'unknown', label: null }));
     cfRender();
+  }
+
+  // ── 모든 탭을 함께 다시 그리기 / 사용자가 옮긴 위치에 탭들을 맞추기
+  let hereId = null;
+  function renderAll() {
+    renderBars();
+    renderHead();
+    review.disputes.forEach(renderDispute);
+    if (hasConfirm) cfRender();
+  }
+  function syncTo(t) {
+    const i = tl.beatAt(t);
+    if (hasConfirm) {
+      let k = checks.findIndex((c) => i >= c.i0 && i < c.i0 + c.n);
+      if (k < 0) k = checks.findIndex((c) => c.start > t);
+      if (k >= 0 && k !== cfIdx) { cfIdx = k; cfRender(); }
+    }
+    const d = review.disputes.find((x) => i >= Number(x.id.slice(1)) && i < Number(x.id.slice(1)) + x.beats);
+    const id2 = d?.id ?? null;
+    if (id2 !== hereId) {
+      cards.get(hereId)?.classList.remove('here');
+      hereId = id2;
+      cards.get(hereId)?.classList.add('here');
+    }
   }
 
   // ── 내보내기
