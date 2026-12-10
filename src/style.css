@@ -257,3 +257,21 @@ body.in-song main { padding: 0 12px; }
 /* 칸 너비 고정: 코드 이름이 길면 칸이 넓어져 뒤 칸이 밀리고 재생선과 어긋났다 */
 .beat { flex: none; min-width: 0; }
 .beat b, .beat small { width: max-content; }
+
+/* 곡 추가 */
+.add-song { margin: 10px 0; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.add-song summary { cursor: pointer; font-weight: 700; color: var(--accent); }
+.add-form { display: grid; gap: 8px; margin-top: 10px; }
+.add-form input, .add-form textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px; background: var(--bg); font: inherit; }
+.add-form textarea { font: 13px/1.4 ui-monospace, monospace; }
+.add-form button { height: 44px; background: var(--accent); color: #fff; border: 0; font-weight: 700; }
+.jobs { list-style: none; padding: 0; display: grid; gap: 6px; margin: 0 0 8px; }
+.job { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: var(--dis); color: var(--dis-fg); font-size: 14px; }
+.job.done { background: var(--ok); color: var(--ok-fg); }
+.job.error { background: #fbd5d0; color: #9b2c1f; }
+.job a { font-weight: 700; }
+.save-state { font-size: 13px; color: var(--muted); margin: -4px 0 8px; }
+.save-state.err { color: #c0392b; }
+.sheet-box { margin: 0 0 12px; padding: 10px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.sheet-box summary { cursor: pointer; font-weight: 600; }
+.sheet-box textarea { width: 100%; margin-top: 8px; border: 1px solid var(--line); border-radius: 8px; padding: 8px; font: 13px/1.4 ui-monospace, monospace; background: var(--bg); }

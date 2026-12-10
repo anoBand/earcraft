@@ -9,7 +9,8 @@ const browser = await chromium.launch();
 // Galaxy S23 Ultra의 Chrome 화면 크기(CSS px), 터치
 const page = await browser.newPage({ viewport: { width: 384, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
 const tab = async (name) => { await page.click(`.tab[data-tab=${name}]`); await page.waitForTimeout(50); };
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+// /api/의 4xx(잘못된 링크 거절, API 없는 환경의 404)는 일부러 낸 것이라 뺀다
+page.on('console', (m) => m.type() === 'error' && !(m.text().startsWith('Failed to load resource') && (m.location()?.url || '').includes('/api/')) && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(String(e)));
 
 await page.goto(BASE + '/');
@@ -220,6 +221,51 @@ ok(await page.locator('.pp-now').count() === 0, '퀴즈 건반에는 지금 코�
 await page.click('.q-hint-i');
 ok(await page.locator('.piano .key.hl').count() >= 3, 'I 화음 힌트');
 await page.screenshot({ path: `${SHOTS}/quiz-mobile.png` });
+
+// 서버 API (WORK_DATA를 주고 돌렸을 때만)
+const hasApi = (await page.request.get(BASE + '/api/health')).ok();
+await page.goto(BASE + '/');
+await page.waitForSelector('.songs li');
+await page.waitForTimeout(300);
+if (!hasApi) {
+  ok(!(await page.isVisible('.add-song')), 'API 없으면 곡 추가 숨김');
+} else {
+  const jm = songs.find((s) => !s.disputes).id;
+  await page.click('.add-song summary');
+  await page.fill('.add-form input[name=url]', 'https://example.com/x');
+  await page.click('.add-form button');
+  await page.waitForFunction(() => document.querySelector('.add-msg').textContent.includes('못했어요'));
+  ok(true, `잘못된 링크는 거절: ${await page.textContent('.add-msg')}`);
+  await page.fill('.add-form input[name=url]', `https://music.youtube.com/watch?v=${jm}&si=x`);
+  await page.fill('.add-form textarea', '[Verse]\nC#m A E x8\n[Chorus]\nB C#m B C#m F#m\n');
+  await page.click('.add-form button');
+  await page.waitForSelector('.jobs li');
+  ok(true, `작업 표시: ${await page.textContent('.jobs li')}`);
+  await page.waitForFunction(() => document.querySelector('.jobs li.done'), null, { timeout: 90000 });
+  await page.waitForFunction((id) => !document.querySelector(`.songs a[href="#/song/${id}"] .badge`).textContent.includes('코드표 없음'), jm, { timeout: 10000 });
+  ok(true, `분석 끝나면 목록 갱신: ${await page.textContent(`.songs a[href="#/song/${jm}"] .badge`)}`);
+  await page.click(`.songs a[href="#/song/${jm}"]`);
+  await page.waitForSelector('.tab');
+  await page.waitForFunction(() => !document.querySelector('.sheet-box').hidden);
+  ok((await page.getAttribute('.tab[data-tab=disputes]', 'aria-selected')) === 'true', '검수할 곳이 있으면 검수 탭부터');
+  await page.click('.sheet-box summary');
+  ok((await page.inputValue('.sheet-box textarea')).includes('C#m A E'), '붙인 코드표가 채워져 있음');
+  await page.locator('.disputes > li').first().locator('.pick').first().click();
+  await page.waitForFunction(() => document.querySelector('.save-state').textContent.includes('저장됨'), null, { timeout: 10000 });
+  ok(true, '고르면 서버에 저장');
+  await page.reload();
+  await page.waitForSelector('.tab'); await tab('disputes');
+  ok(await page.locator('.disputes > li').first().locator('.saved').count() === 1, '새로고침해도 서버 답(저장됨)');
+  ok(await page.evaluate((id) => Object.keys(JSON.parse(localStorage.getItem(`earcraft:review:v1:${id}`) || '{"decisions":{}}').decisions).length, jm) === 0, '브라우저 사본은 비움');
+  await page.waitForFunction(() => !document.querySelector('.sheet-box').hidden);
+  if (!(await page.evaluate(() => document.querySelector('.sheet-box').open))) await page.click('.sheet-box summary');
+  await page.fill('.sheet-box textarea', '');
+  await page.click('.sheet-save');
+  await page.waitForFunction(() => document.querySelector('.sheet-msg').textContent.includes('다시 비교'), null, { timeout: 60000 });
+  await page.waitForFunction(() => document.querySelector('.disputes-head')?.textContent.includes('코드표가 없어'), null, { timeout: 10000 });
+  ok(true, '코드표를 떼면 다시 분석만');
+  await page.screenshot({ path: `${SHOTS}/api-review.png` });
+}
 
 ok(errors.length === 0, '콘솔 오류 없음 ' + errors.join(' | '));
 await browser.close();

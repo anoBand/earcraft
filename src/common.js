@@ -24,6 +24,38 @@ export function trackDock(dock) {
   return () => ro.disconnect();
 }
 
+// ── 서버 API (dev에서만 있음. 없으면 화면은 예전처럼 브라우저 저장만 쓴다)
+let apiCheck = null;
+export function apiAvailable() {
+  apiCheck ??= fetch('api/health', { cache: 'no-store' })
+    .then((r) => r.ok && (r.headers.get('content-type') || '').includes('json'))
+    .catch(() => false);
+  return apiCheck;
+}
+export async function api(method, path, body) {
+  const r = await fetch(`api/${path}`, {
+    method, cache: 'no-store',
+    headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'earcraft' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  let data = null;
+  try { data = await r.json(); } catch { /* 본문 없음 */ }
+  if (!r.ok) throw new Error(data?.error || `서버 응답 ${r.status}`);
+  return data;
+}
+/** 작업이 끝날 때까지 기다린다(3초마다). onStep으로 진행 상황. */
+export async function waitJob(id, onStep, isAlive = () => true) {
+  for (;;) {
+    const j = (await api('GET', 'jobs')).find((x) => x.id === id);
+    if (!j) throw new Error('작업을 찾지 못했어요');
+    if (j.state === 'done') return j;
+    if (j.state === 'error') throw new Error(j.error || '실패');
+    onStep?.(j.step);
+    await new Promise((r) => setTimeout(r, 3000));
+    if (!isAlive()) throw new Error('화면을 떠났어요');
+  }
+}
+
 export const getJSON = async (url) => {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);

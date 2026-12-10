@@ -1,6 +1,6 @@
 // 검수 화면: 분석과 코드표가 다른 구간을 들어 보고 정답을 고른다.
 import { parseChord } from './sound.js';
-import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock } from './common.js';
+import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -200,6 +200,7 @@ export async function showReview(id, view) {
             if (v) state.decisions[`bar${b.n}`] = { choice: 'manual', label: v, at: Date.now() };
             else delete state.decisions[`bar${b.n}`];
             store.save(id, state);
+            scheduleSave();
             changed();
             renderBars();
           },
@@ -219,9 +220,41 @@ export async function showReview(id, view) {
       ? `검수 ${done}/${review.disputes.length}${nSaved ? ` (서버에 저장된 답 ${nSaved}개)` : ''}`
       : '코드표가 없어 검수할 구간이 없습니다. 틀린 마디는 눌러서 직접 고칠 수 있어요.';
   }
+  // ── 서버 저장: 답을 고르면 잠깐 뒤 서버에 저장(실패하면 브라우저에만 남고 다음에 다시 시도)
+  let apiReady = false, saveTimer = 0, saveState = '';
+  const saveEl = () => view.querySelector('.save-state');
+  function showSave() {
+    const e = saveEl();
+    if (!e) return;
+    e.textContent = !apiReady ? '' : saveState === 'saving' ? '서버에 저장 중…' : saveState === 'saved' ? '✓ 서버에 저장됨'
+      : saveState.startsWith('error') ? `저장 실패(이 브라우저에는 남아 있어요): ${saveState.slice(6)}` : '고른 답은 바로 서버에 저장됩니다.';
+    e.classList.toggle('err', saveState.startsWith('error'));
+  }
+  function scheduleSave() {
+    if (!apiReady) return;
+    clearTimeout(saveTimer);
+    saveState = 'saving';
+    showSave();
+    saveTimer = setTimeout(async () => {
+      try {
+        const r = await api('PUT', `songs/${id}/answers`, { decisions: state.decisions });
+        for (const k of Object.keys(saved)) delete saved[k];
+        Object.assign(saved, r.answers);
+        store.save(id, { decisions: {} });       // 서버가 기준. 브라우저 사본은 비움
+        saveState = 'saved';
+        review.disputes.forEach(renderDispute);
+        renderHead();
+      } catch (err) {
+        saveState = `error:${err.message}`;
+      }
+      showSave();
+    }, 700);
+  }
+
   function decide(d, dec) {
     state.decisions[d.id] = { ...dec, at: Date.now() };
     store.save(id, state);
+    scheduleSave();
     changed();
     renderDispute(d);
     renderBars();
@@ -277,5 +310,31 @@ export async function showReview(id, view) {
   renderBars();
   renderHead();
   review.disputes.forEach(renderDispute);
-  return () => { cancelAnimationFrame(raf); untrack(); audio.pause(); audio.src = ''; drawer.destroy(); };
+
+  // ── API가 있으면: 서버 저장, 코드표 붙이기
+  let alive = true;
+  apiAvailable().then(async (ok) => {
+    if (!ok || !alive) return;
+    apiReady = true;
+    view.querySelector('.export .hint').textContent = '고른 답은 바로 서버에 저장됩니다. 이 버튼은 백업용이에요.';
+    // 브라우저에만 있던 답(서버 저장 전에 고른 것)이 있으면 올린다
+    if (Object.keys(store.load(id).decisions).length) scheduleSave(); else showSave();
+    const box = view.querySelector('.sheet-box'), ta = box.querySelector('textarea'), msg = box.querySelector('.sheet-msg');
+    box.hidden = false;
+    try { ta.value = (await api('GET', `songs/${id}/sheet`)).sheet; } catch { /* 없으면 빈칸 */ }
+    if (!review.disputes.length && !ta.value) { box.open = true; showTab('disputes'); }
+    box.querySelector('.sheet-save').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try {
+        await api('PUT', `songs/${id}/sheet`, { sheet: ta.value });
+        await waitJob(id, (s) => { msg.textContent = `${s}…`; }, () => alive);
+        msg.textContent = '다시 비교했어요. 새로 불러옵니다.';
+        if (alive) setTimeout(() => window.dispatchEvent(new HashChangeEvent('hashchange')), 400);
+      } catch (err) {
+        msg.textContent = `실패: ${err.message}`;
+        e.target.disabled = false;
+      }
+    });
+  });
+  return () => { alive = false; clearTimeout(saveTimer); cancelAnimationFrame(raf); untrack(); audio.pause(); audio.src = ''; drawer.destroy(); };
 }

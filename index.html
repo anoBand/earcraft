@@ -20,6 +20,16 @@
     <section class="list">
       <h1>곡 목록</h1>
       <p class="hint">곡을 눌러 정답을 검수하고, 검수가 끝난 곡은 퀴즈로 연습합니다.</p>
+      <details class="add-song" hidden>
+        <summary>＋ 곡 추가</summary>
+        <form class="add-form">
+          <input type="url" name="url" placeholder="유튜브·유튜브 뮤직 링크" required autocomplete="off">
+          <textarea name="sheet" rows="5" placeholder="코드표 (선택). 코드 줄만 읽고 가사 줄은 무시해요. [Chorus] 같은 구간 이름, 줄 끝 x2도 이해합니다."></textarea>
+          <button type="submit">추가</button>
+          <p class="hint add-msg">받기와 분석에 2~3분 걸려요. 코드표가 있으면 검수할 곳이 훨씬 줄어듭니다.</p>
+        </form>
+      </details>
+      <ul class="jobs"></ul>
       <ul class="songs"></ul>
     </section>
   </template>
@@ -54,7 +64,14 @@
       </div>
 
       <div class="pane" data-pane="disputes" hidden>
+        <details class="sheet-box" hidden>
+          <summary>코드표 붙이기 · 바꾸기</summary>
+          <textarea rows="8" placeholder="코드표를 붙여 넣으세요. 코드 줄만 읽고 가사 줄은 무시해요. 비우고 저장하면 코드표를 뗍니다."></textarea>
+          <div class="row"><button type="button" class="sheet-save">저장하고 다시 비교</button></div>
+          <p class="hint sheet-msg"></p>
+        </details>
         <h2 class="disputes-head"></h2>
+        <p class="save-state"></p>
         <ol class="disputes"></ol>
         <div class="export">
           <button type="button" class="copy">결과 복사</button>
