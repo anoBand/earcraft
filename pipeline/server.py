@@ -108,6 +108,13 @@ def clean_decisions(d):
             item['at'] = int(v['at'])
         if isinstance(v.get('n'), int) and 0 < v['n'] <= 256:
             item['n'] = v['n']
+        if v.get('beats') is not None:                  # 마디 고치기: 박마다 코드
+            bs = v['beats']
+            if not isinstance(bs, list) or not 0 < len(bs) <= 16 or not all(isinstance(x, str) and 0 < len(x) <= 24 for x in bs):
+                raise ValueError(f'잘못된 박 코드: {str(k)[:20]}')
+            item['beats'] = bs
+            if isinstance(v.get('text'), str) and len(v['text']) <= 120:
+                item['text'] = v['text']
         out[str(k)] = item
     return out
 

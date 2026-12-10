@@ -1,6 +1,6 @@
 // 검수 화면: 분석과 코드표가 다른 구간을 들어 보고 정답을 고른다.
 import { parseChord } from './sound.js';
-import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob } from './common.js';
+import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -190,7 +190,7 @@ export async function showReview(id, view) {
     audio.currentTime = b.start;
     strip.follow();
     const fixed = state.decisions[`bar${b.n}`];
-    const input = el('input', { type: 'text', placeholder: '예: Db/F', value: fixed?.label || '', 'aria-label': '이 마디 코드' });
+    const input = el('input', { type: 'text', placeholder: '예: E 또는 C#m F#m E E', value: fixed?.text || fixed?.label || '', 'aria-label': '이 마디 코드' });
     detail.hidden = false;
     detail.replaceChildren(
       el('strong', {}, `${b.n}마디 · ${fmt(b.start)}`),
@@ -198,12 +198,17 @@ export async function showReview(id, view) {
         el('button', { type: 'button', onclick: () => setLoop({ start: b.start, end: b.end }) }, '▶ 이 마디 반복'),
         el('button', { type: 'button', onclick: () => { setLoop(null); audio.pause(); } }, '■')),
       el('div', { class: 'row' }, input,
-        el('button', { type: 'button', onclick: () => drawer.hear(input.value) }, '🎹'),
+        el('button', { type: 'button', onclick: () => drawer.hear(input.value.trim().split(/\s+/)[0]) }, '🎹'),
         el('button', {
           type: 'button', onclick: () => {
             const v = input.value.trim();
-            if (v && !parseChord(v)) { input.setCustomValidity('코드 이름을 읽지 못했어요'); input.reportValidity(); return; }
-            if (v) state.decisions[`bar${b.n}`] = { choice: 'manual', label: v, at: Date.now() };
+            const r = parseBarInput(v, b.beats.length);
+            if (r.error) { input.setCustomValidity(r.error); input.reportValidity(); return; }
+            if (v) {
+              const one = r.beats.every((x) => x === r.beats[0]);
+              state.decisions[`bar${b.n}`] = one ? { choice: 'manual', label: r.beats[0], at: Date.now() }
+                : { choice: 'manual', label: r.beats[0], beats: r.beats, text: v, at: Date.now() };
+            }
             else delete state.decisions[`bar${b.n}`];
             store.save(id, state);
             scheduleSave();
@@ -211,7 +216,7 @@ export async function showReview(id, view) {
             renderBars();
           },
         }, '고치기 저장')),
-      el('p', { class: 'hint' }, '분석이 틀린 마디를 직접 고칩니다. 비우고 저장하면 되돌립니다.'));
+      el('p', { class: 'hint' }, `분석이 틀린 마디를 직접 고칩니다(이 마디 ${b.beats.length}박). 코드 하나면 마디 전체, 박마다 적으려면 "C#m F#m E E", 앞 박과 같으면 ".", 두 개면 반 마디씩. 비우고 저장하면 되돌립니다.`));
     input.addEventListener('input', () => input.setCustomValidity(''));
   }
 

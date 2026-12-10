@@ -146,7 +146,9 @@ def main():
     for i, b in enumerate(beats):
         fix = answers.get(f"bar{b['bar']}")
         dec = answers.get(dispute_of.get(i)) or answers.get(check_of.get(i))
-        if fix and fix.get('label'):
+        if fix and isinstance(fix.get('beats'), list) and fix['beats']:
+            final.append((fix['beats'][min(len(fix['beats']), max(1, b.get('pos') or 1)) - 1], True))
+        elif fix and fix.get('label'):
             final.append((fix['label'], True))
         elif dec:
             final.append((dec.get('label') or b['chord'], bool(dec.get('label'))))

@@ -58,6 +58,16 @@ ok(await page.locator('.bar-detail').isVisible(), '마디 누르면 상세');
 await page.fill('.bar-detail input', 'Db/F');
 await page.click('.bar-detail >> text=고치기 저장');
 ok((await page.locator('.bar').nth(4).textContent()).includes('Db/F'), '마디 직접 고치기');
+await page.fill('.bar-detail input', 'Db Ab Gb');
+await page.click('.bar-detail >> text=고치기 저장');
+ok(await page.$eval('.bar-detail input', (e) => !e.validity.valid && e.validationMessage.includes('4박')), '박 수가 안 맞으면 안내');
+await page.fill('.bar-detail input', 'Db Ab . Gb');
+await page.click('.bar-detail >> text=고치기 저장');
+const bar5 = await page.locator('.bar').nth(4).locator('.ch').textContent();
+ok(bar5.includes('Db') && bar5.includes('Ab') && bar5.includes('Gb') && !bar5.includes('Db/F'), `박마다 고치기: ${bar5}`);
+const b5 = review.beats.map((b, i) => [b, i]).filter(([b]) => b[1] === 5).map(([, i]) => i);
+const labels5 = await page.$$eval('.strip .beat', (cs, idx) => idx.map((i) => cs[i].querySelector('b')?.textContent || '·'), b5);
+ok(labels5.join(' ') === 'Db Ab · Gb', `띠에도 반영: ${labels5.join(' ')}`);
 
 // 코드 띠
 ok(await page.locator('.strip .beat').count() === review.beats.length, `코드 띠 ${review.beats.length}칸`);

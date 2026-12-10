@@ -87,6 +87,31 @@ export function loadDecisions(id, review) {
   return state;
 }
 
+/**
+ * 마디 고치기 입력 → 박마다 코드. 'E' 마디 전체, 'C#m F#m E E' 박마다, '.'은 앞 박과 같음, 'C#m E' 반 마디씩.
+ * 반환 { beats } 또는 { error }
+ */
+export function parseBarInput(text, nBeats) {
+  const toks = text.trim().split(/[\s|]+/).filter(Boolean);
+  if (!toks.length) return { beats: null };
+  if (/^[.\-%]$/.test(toks[0])) return { error: '첫 칸은 코드여야 해요' };
+  const bad = toks.find((t) => !/^[.\-%]$/.test(t) && !parseChord(t));
+  if (bad) return { error: `코드 이름을 읽지 못했어요: ${bad}` };
+  let per;
+  if (toks.length === 1) per = nBeats;
+  else if (toks.length === nBeats) per = 1;
+  else if (nBeats % toks.length === 0) per = nBeats / toks.length;
+  else return { error: `이 마디는 ${nBeats}박이에요. 코드 1개, ${nBeats}개, 또는 ${nBeats}의 약수 개수로 적어 주세요` };
+  const beats = [];
+  let prev = null;
+  for (const t of toks) {
+    const c = /^[.\-%]$/.test(t) ? prev : t;
+    prev = c;
+    for (let k = 0; k < per; k++) beats.push(c);
+  }
+  return { beats };
+}
+
 // ── 도수
 const MAJ_RN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII'];
 const MIN_RN = ['I', 'bII', 'II', 'III', '#III', 'IV', '#IV', 'V', 'VI', '#VI', 'VII', '#VII'];
@@ -132,7 +157,8 @@ export function buildTimeline(review, decisions) {
   const beats = review.beats.map(([t, bar, pos, chord, roman, st], i) => {
     const base = { i, t, bar, pos };
     const fix = decisions[`bar${bar}`];
-    if (fix?.label) return { ...base, label: fix.label, roman: romanOf(fix.label, review.key), status: 'fixed' };
+    const fixLabel = fix?.beats ? fix.beats[Math.min(fix.beats.length, Math.max(1, pos)) - 1] : fix?.label;
+    if (fixLabel) return { ...base, label: fixLabel, roman: romanOf(fixLabel, review.key), status: 'fixed' };
     const d = disputeByBeat.get(i);
     if (d) {
       const dec = decisions[d.id];
