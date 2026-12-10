@@ -1,6 +1,6 @@
 // 검수 화면: 분석과 코드표가 다른 구간을 들어 보고 정답을 고른다.
 import { parseChord } from './sound.js';
-import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline } from './common.js';
+import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -28,8 +28,18 @@ export async function showReview(id, view) {
   const node = document.getElementById('tpl-song').content.cloneNode(true);
   const $ = (s) => node.querySelector(s);
   $('.title').textContent = review.title;
-  const tr = review.sheetTranspose ? ` · 코드표 +${review.sheetTranspose}반음(카포 ${review.sheetTranspose})` : '';
+  const tr = review.sheetTranspose ? ` · 카포 ${review.sheetTranspose}` : '';
   $('.meta').textContent = `${review.artist} · ${review.key} · ${Math.round(review.bpm)} BPM${tr}`;
+
+  // ── 탭: 마디 / 검수 (검수할 곳이 남아 있으면 검수부터)
+  const tabs = [...node.querySelectorAll('.tab')], panes = [...node.querySelectorAll('.pane')];
+  function showTab(name) {
+    tabs.forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === name)));
+    panes.forEach((p) => { p.hidden = p.dataset.pane !== name; });
+  }
+  tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+  const pending = review.disputes.filter((d) => !state.decisions[d.id]).length;
+  showTab(review.disputes.length && pending ? 'disputes' : 'bars');
   $('.to-quiz').href = `#/quiz/${id}`;
 
   const audio = new Audio(`${DATA}/${id}/audio.m4a`);
@@ -101,9 +111,7 @@ export async function showReview(id, view) {
     const b = bars[barIndexAt(audio.currentTime)];
     setLoop({ start: b.start, end: b.end, bar: b.n });
   });
-  const transport = $('.transport');
-  const tbRO = new ResizeObserver(() => document.documentElement.style.setProperty('--tb', `${transport.offsetHeight}px`));
-  tbRO.observe(transport);
+  const untrack = trackDock($('.transport'));
 
   // ── 지금 / 다음 코드 (크게)
   const nbLabel = $('.nb-label'), nbRoman = $('.nb-roman'), nxLabel = $('.nx-label'), nxWhen = $('.nx-when');
@@ -206,6 +214,7 @@ export async function showReview(id, view) {
   function renderHead() {
     const done = review.disputes.filter((d) => state.decisions[d.id]).length;
     const nSaved = review.disputes.filter((d) => saved[d.id]).length;
+    view.querySelector('.tab-count').textContent = review.disputes.length ? `${done}/${review.disputes.length}` : '';
     head.textContent = review.disputes.length
       ? `검수 ${done}/${review.disputes.length}${nSaved ? ` (서버에 저장된 답 ${nSaved}개)` : ''}`
       : '코드표가 없어 검수할 구간이 없습니다. 틀린 마디는 눌러서 직접 고칠 수 있어요.';
@@ -268,5 +277,5 @@ export async function showReview(id, view) {
   renderBars();
   renderHead();
   review.disputes.forEach(renderDispute);
-  return () => { cancelAnimationFrame(raf); tbRO.disconnect(); audio.pause(); audio.src = ''; drawer.destroy(); };
+  return () => { cancelAnimationFrame(raf); untrack(); audio.pause(); audio.src = ''; drawer.destroy(); };
 }

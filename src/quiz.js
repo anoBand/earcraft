@@ -1,6 +1,6 @@
 // 퀴즈 Lv.3: 곡을 들려주다가 코드가 바뀐 뒤 멈추고 "방금 코드의 도수는?"을 묻는다.
 // 정답은 검수로 확인된 박자만 쓴다(코드표와 일치, 검수함, 직접 고침).
-import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, romanOrder } from './common.js';
+import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, romanOrder, trackDock } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -125,7 +125,8 @@ export async function showQuiz(id, view) {
   // ── 그리기
   const meta = $('.q-meta'), prevEl = $('.q-prevchord'), status = $('.q-status'), choices = $('.q-choices'), result = $('.q-result');
   const listenBtn = $('.q-listen'), nextBtn = $('.q-next'), hintI = $('.q-hint-i'), hintPrev = $('.q-hint-prev'), scoreEl = $('.q-score');
-  hintI.textContent = `🎹 I (${tonicChord})`;
+  hintI.textContent = `🎹 I`;
+  hintI.title = `으뜸화음 ${tonicChord}`;
   hintI.addEventListener('click', () => drawer.hear(tonicChord));
   hintPrev.addEventListener('click', () => { const p = prevSeg(); if (p) drawer.hear(p.label); });
   listenBtn.addEventListener('click', listen);
@@ -161,7 +162,7 @@ export async function showQuiz(id, view) {
     meta.textContent = `문제 ${qi + 1}/${order.length} · ${s.bar}마디 · ${fmt(s.start)}`;
     prevEl.textContent = prefs.quizPrev && p ? `앞 코드: ${p.roman}${phase === 'answered' ? ` (${p.label})` : ''}` : '';
     hintPrev.hidden = !(prefs.quizPrev && p);
-    if (p) hintPrev.textContent = `🎹 앞 코드`;
+    if (p) hintPrev.textContent = `🎹 앞`;
     status.textContent = { idle: '▶ 듣기를 누르면 시작합니다.', listening: '듣는 중… (언제든 답할 수 있어요)', ask: '방금 들린 코드는?', answered: '' }[phase];
     listenBtn.hidden = false;
     listenBtn.textContent = phase === 'idle' ? '▶ 듣기' : '↻ 다시 듣기';
@@ -236,6 +237,7 @@ export async function showQuiz(id, view) {
   // ── 컴퓨터 키: 1~9 답, Enter 다음/듣기, r 다시 듣기
   function onKey(e) {
     if (e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) return;
+    if (e.key === 'Enter' && /^(BUTTON|SUMMARY|A)$/.test(document.activeElement?.tagName)) return;   // 그 버튼이 Enter를 받음
     const n = Number(e.key);
     if (n >= 1 && n <= 9) {
       const b = choices.querySelectorAll('.choice')[n - 1];
@@ -248,8 +250,9 @@ export async function showQuiz(id, view) {
   window.addEventListener('keydown', onKey);
 
   view.replaceChildren(node);
+  const untrack = trackDock(view.querySelector('.q-dock'));
   renderAsk();
   rebuild();
   renderStats();
-  return () => { cancelAnimationFrame(raf); window.removeEventListener('keydown', onKey); audio.pause(); audio.src = ''; drawer.destroy(); };
+  return () => { cancelAnimationFrame(raf); untrack(); window.removeEventListener('keydown', onKey); audio.pause(); audio.src = ''; drawer.destroy(); };
 }

@@ -10,6 +10,7 @@ async function route() {
   cleanup();
   cleanup = () => {};
   const m = /^#\/(song|quiz)\/([A-Za-z0-9_-]{11})$/.exec(location.hash);
+  document.body.classList.toggle('in-song', !!m);       // 곡 화면에서는 위 공통 머리글 대신 얇은 앱 바
   try {
     if (m) cleanup = (await (m[1] === 'song' ? showReview : showQuiz)(m[2], view)) || (() => {});
     else await showList();

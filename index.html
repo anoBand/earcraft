@@ -26,42 +26,45 @@
 
   <template id="tpl-song">
     <section class="song has-transport">
-      <div class="song-head">
-        <a href="#/" class="back" aria-label="곡 목록">‹</a>
-        <div>
-          <h1 class="title"></h1>
-          <p class="meta"></p>
-        </div>
-        <a class="to-quiz switch" href="#/">퀴즈 ▶</a>
-      </div>
-
-      <div class="deck">
+      <div class="top-stack">
+        <header class="appbar">
+          <a href="#/" class="back" aria-label="곡 목록">‹</a>
+          <div class="ab-text"><h1 class="title"></h1><p class="meta"></p></div>
+          <a class="to-quiz switch" href="#/">퀴즈</a>
+        </header>
         <div class="nownext" aria-live="off">
           <div class="now-big"><b class="nb-label">-</b><small class="nb-roman"></small></div>
           <div class="next-big"><span class="nx-label"></span><small class="nx-when"></small></div>
         </div>
         <div class="strip-slot"></div>
+        <p class="loop-note" hidden></p>
       </div>
-      <p class="loop-note" hidden></p>
 
-      <div class="legend">
-        <span class="lg ok">일치</span><span class="lg dispute">검수 필요</span><span class="lg decided">검수함</span><span class="lg auto">분석만</span>
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab" role="tab" data-tab="bars">마디</button>
+        <button type="button" class="tab" role="tab" data-tab="disputes">검수 <span class="tab-count"></span></button>
       </div>
-      <div class="bars"></div>
 
-      <div class="bar-detail" hidden></div>
+      <div class="pane" data-pane="bars">
+        <div class="legend">
+          <span class="lg ok">일치</span><span class="lg dispute">검수 필요</span><span class="lg decided">검수함</span><span class="lg auto">분석만</span>
+        </div>
+        <div class="bar-detail" hidden></div>
+        <div class="bars"></div>
+      </div>
 
-      <h2 class="disputes-head"></h2>
-      <ol class="disputes"></ol>
-
-      <div class="export">
-        <button type="button" class="copy">결과 복사</button>
-        <p class="hint">새로 고른 답은 이 브라우저에만 저장됩니다. 끝나면 복사해서 서버에 저장해 달라고 하세요(dev에 다른 프로젝트가 올라가면 브라우저 저장분은 지워집니다).</p>
-        <textarea class="export-text" readonly hidden></textarea>
+      <div class="pane" data-pane="disputes" hidden>
+        <h2 class="disputes-head"></h2>
+        <ol class="disputes"></ol>
+        <div class="export">
+          <button type="button" class="copy">결과 복사</button>
+          <p class="hint">새로 고른 답은 이 브라우저에만 저장됩니다. 끝나면 복사해서 서버에 저장해 달라고 하세요(dev에 다른 프로젝트가 올라가면 브라우저 저장분은 지워집니다).</p>
+          <textarea class="export-text" readonly hidden></textarea>
+        </div>
       </div>
       <div class="piano-slot"></div>
 
-      <div class="transport">
+      <div class="transport dock">
         <div class="tp-row1">
           <span class="time">0:00</span>
           <input type="range" class="seek" min="0" step="0.01" value="0" aria-label="재생 위치">
@@ -74,9 +77,9 @@
           <button type="button" class="next-bar" aria-label="한 마디 앞으로">⏭</button>
           <select class="rate" aria-label="재생 속도">
             <option value="1">1×</option>
-            <option value="0.85">0.85×</option>
-            <option value="0.75">0.75×</option>
-            <option value="0.5">0.5×</option>
+            <option value="0.85">.85×</option>
+            <option value="0.75">.75×</option>
+            <option value="0.5">.5×</option>
           </select>
           <button type="button" class="piano-toggle" aria-pressed="false" aria-label="가상 피아노">🎹</button>
         </div>
@@ -85,18 +88,27 @@
   </template>
 
   <template id="tpl-quiz">
-    <section class="quiz">
-      <div class="song-head">
-        <a href="#/" class="back" aria-label="곡 목록">‹</a>
-        <div>
-          <h1 class="title"></h1>
-          <p class="meta"></p>
-        </div>
-        <a class="to-review switch" href="#/">검수</a>
+    <section class="quiz has-transport">
+      <div class="top-stack">
+        <header class="appbar">
+          <a href="#/" class="back" aria-label="곡 목록">‹</a>
+          <div class="ab-text"><h1 class="title"></h1><p class="meta"></p></div>
+          <a class="to-review switch" href="#/">검수</a>
+        </header>
+        <div class="strip-slot"></div>
       </div>
 
-      <div class="q-settings">
-        <div class="q-ask-wrap"><span class="hint">물을 도수</span><div class="q-ask chips"></div></div>
+      <div class="q-card">
+        <p class="q-meta"></p>
+        <p class="q-prevchord"></p>
+        <p class="q-status"></p>
+        <div class="q-result"></div>
+        <p class="q-score"></p>
+      </div>
+
+      <details class="q-settings">
+        <summary>설정 · 물을 도수</summary>
+        <div class="q-ask-wrap"><div class="q-ask chips"></div></div>
         <div class="row">
           <label><input type="checkbox" class="q-prev"> 앞 코드 알려 주기</label>
           <select class="q-order" aria-label="순서">
@@ -108,30 +120,23 @@
             <option value="0.85">0.85×</option>
             <option value="0.75">0.75×</option>
           </select>
-          <button type="button" class="piano-toggle" aria-pressed="false" aria-label="가상 피아노">🎹</button>
           <button type="button" class="q-restart">처음부터</button>
         </div>
-      </div>
+        <p class="hint">코드가 바뀐 뒤 한 마디쯤 들려주고 멈춥니다. 컴퓨터에서는 숫자 키로 답, Enter로 다음, r로 다시 듣기.</p>
+      </details>
+      <details class="q-stats"><summary>기록</summary><div class="q-stats-body"></div></details>
+      <div class="piano-slot"></div>
 
-      <div class="strip-slot"></div>
-      <div class="q-card">
-        <p class="q-meta"></p>
-        <p class="q-prevchord"></p>
-        <p class="q-status"></p>
+      <div class="q-dock dock">
         <div class="q-choices"></div>
-        <div class="q-result"></div>
-        <div class="row q-actions">
+        <div class="q-actions">
           <button type="button" class="q-listen">▶ 듣기</button>
           <button type="button" class="q-hint-i"></button>
-          <button type="button" class="q-hint-prev">🎹 앞 코드</button>
+          <button type="button" class="q-hint-prev">🎹 앞</button>
+          <button type="button" class="piano-toggle" aria-pressed="false" aria-label="가상 피아노">🎹</button>
           <button type="button" class="q-next">다음 ▶</button>
         </div>
       </div>
-      <p class="q-score"></p>
-      <p class="hint">코드가 바뀐 뒤 한 마디쯤 들려주고 멈춥니다. 컴퓨터에서는 숫자 키로 답, Enter로 다음, r로 다시 듣기.</p>
-
-      <details class="q-stats"><summary>기록</summary><div class="q-stats-body"></div></details>
-      <div class="piano-slot"></div>
     </section>
   </template>
 

@@ -6,7 +6,9 @@ const errors = [];
 const ok = (cond, msg) => { if (!cond) throw new Error('실패: ' + msg + (errors.length ? '\n  콘솔: ' + errors.join('\n  ') : '')); console.log('✓', msg); };
 
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+// Galaxy S23 Ultra의 Chrome 화면 크기(CSS px), 터치
+const page = await browser.newPage({ viewport: { width: 384, height: 740 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+const tab = async (name) => { await page.click(`.tab[data-tab=${name}]`); await page.waitForTimeout(50); };
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
 page.on('pageerror', (e) => errors.push(String(e)));
 
@@ -22,6 +24,11 @@ await page.waitForSelector('.bar');
 const review = await (await page.request.get(`${BASE}/data/${withSheet.id}/review.json`)).json();
 const nBars = new Set(review.beats.map((b) => b[1])).size;
 ok(await page.locator('.bar').count() === nBars, `마디 ${nBars}개`);
+ok(!(await page.isVisible('header.top')), '곡 화면에서는 공통 머리글 숨김');
+ok((await page.getAttribute('.tab[data-tab=bars]', 'aria-selected')) === 'true', '검수가 끝난 곡은 마디 탭부터');
+ok((await page.textContent('.tab-count')).includes('/'), `검수 탭 개수: ${await page.textContent('.tab-count')}`);
+const dock = await page.locator('.transport').boundingBox();
+ok(Math.abs(dock.y + dock.height - 740) < 2, '재생 바가 화면 맨 아래');
 ok(await page.locator('.disputes > li').count() === review.disputes.length, `검수 카드 ${review.disputes.length}개`);
 const N = review.disputes.length;
 const savedIds = review.disputes.filter((d) => (review.answers || {})[d.id]).map((d) => d.id);
@@ -34,15 +41,17 @@ ok(audio.status() === 206, '음원 범위 요청 206');
 // 첫 카드에서 마지막 선택지를 고른다(서버 답과 다르면 이 브라우저 답이 우선)
 const first = page.locator('.disputes > li').first();
 const nOpt = await first.locator('.pick').count();
+await tab('disputes');
 await first.locator('.pick').nth(nOpt - 1).click();
 const expectDone = savedIds.length + (savedIds.includes(review.disputes[0].id) ? 0 : 1);
 ok((await page.textContent('.disputes-head')).includes(`${expectDone}/${N}`), '선택 후 개수');
 await page.reload();
-await page.waitForSelector('.disputes > li');
+await page.waitForSelector('.tab'); await tab('disputes');
 ok((await page.textContent('.disputes-head')).includes(`${expectDone}/${N}`), '새로고침 뒤에도 유지');
 ok(await page.locator('.disputes > li').first().locator('.opt').nth(nOpt - 1).evaluate((e) => e.classList.contains('chosen')), '이 브라우저 선택이 우선');
 ok(await page.locator('.bar.decided').count() >= 1, '검수한 마디 표시');
 
+await tab('bars');
 await page.locator('.bar').nth(4).click();
 ok(await page.locator('.bar-detail').isVisible(), '마디 누르면 상세');
 await page.fill('.bar-detail input', 'Db/F');
@@ -100,6 +109,7 @@ ok(nowLabel === curBeatLabel, `지금 코드 크게: ${nowLabel}`);
 ok(/^다음 \S+/.test(await page.textContent('.nx-label')) && /박 뒤/.test(await page.textContent('.nx-when')), `다음 코드: ${await page.textContent('.nx-label')} ${await page.textContent('.nx-when')}`);
 await page.screenshot({ path: `${SHOTS}/strip-review.png` });
 
+await tab('disputes');
 await page.locator('.disputes > li').first().locator('.loop').click();
 await page.waitForTimeout(1500);
 ok((await page.locator('.disputes > li').first().locator('.loop').textContent()).includes('그만'), '구간 듣기 버튼 상태');
@@ -111,7 +121,7 @@ await page.setViewportSize({ width: 1100, height: 900 });
 await page.screenshot({ path: `${SHOTS}/song-desktop.png`, fullPage: true });
 
 // 가상 피아노 (휴대폰 폭)
-await page.setViewportSize({ width: 390, height: 844 });
+await page.setViewportSize({ width: 384, height: 740 });
 const samples = [];
 page.on('response', (r) => r.url().includes('/src/samples/piano/') && samples.push(r.status()));
 await page.click('.piano-toggle');
@@ -134,8 +144,10 @@ const range0 = await page.textContent('.pp-range');
 await page.click('.pp-up');
 ok((await page.textContent('.pp-range')) !== range0, `옥타브 이동 ${range0} → ${await page.textContent('.pp-range')}`);
 await page.click('.pp-down');
+await tab('disputes');
 await page.locator('.disputes > li').nth(1).locator('.hear').first().click();
 ok(await page.locator('.piano .key.hl').count() >= 3, `🎹 누른 코드 구성음 표시: ${await page.locator('.piano .key.hl').count()}개`);
+await tab('bars');
 await page.locator('.bar').nth(6).click();
 await page.waitForTimeout(300);
 ok(/지금 \S+/.test(await page.textContent('.pp-now')), `지금 코드 표시: ${await page.textContent('.pp-now')}`);
@@ -145,6 +157,7 @@ ok((await page.textContent('.pp-labels')) === '음이름', '표시 바꾸기');
 await page.screenshot({ path: `${SHOTS}/piano-mobile.png` });
 await page.click('.pp-labels'); await page.click('.pp-labels');
 
+await tab('disputes');
 await page.click('.copy');
 ok((await page.inputValue('.export-text')).includes('"decisions"'), '결과 내보내기');
 
@@ -160,8 +173,10 @@ await page.waitForSelector('.songs li');
 ok(await page.locator(`a.quiz-link[href="#/quiz/${withSheet.id}"]`).count() === 1, '검수 끝난 곡에 퀴즈 버튼');
 ok(await page.locator('span.quiz-link.off').count() >= 1, '검수 안 된 곡은 퀴즈 꺼짐');
 await page.click(`a.quiz-link[href="#/quiz/${withSheet.id}"]`);
-await page.waitForSelector('.q-ask .chip');
+await page.waitForSelector('.q-ask .chip', { state: 'attached' });
 const chips = await page.locator('.q-ask .chip').allTextContents();
+ok((await page.locator('.q-dock').boundingBox()).y > 500, '퀴즈 답 버튼은 아래 고정 바');
+await page.click('.q-settings summary');
 ok(chips.length >= 4, `물을 도수 ${chips.length}개: ${chips.join(' ')}`);
 const total = Number(/문제 1\/(\d+)/.exec(await page.textContent('.q-meta'))?.[1]);
 ok(total > 20, `문제 수 ${total}`);
@@ -178,6 +193,7 @@ ok(await page.locator('.strip .beat.m-ask').count() === 0, '답하면 띠에 공
 await page.screenshot({ path: `${SHOTS}/strip-quiz.png` });
 ok(await page.isVisible('.q-next'), '다음 버튼');
 ok((await page.textContent('.q-score')).includes('/1'), '점수');
+await page.evaluate(() => document.activeElement?.blur());
 await page.keyboard.press('Enter');
 ok((await page.textContent('.q-meta')).startsWith('문제 2/'), 'Enter로 다음 문제');
 await page.keyboard.press('2');

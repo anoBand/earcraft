@@ -17,6 +17,13 @@ export const el = (tag, attrs = {}, ...kids) => {
   return e;
 };
 
+/** 화면 아래 고정 바의 높이를 --tb로 (본문 여백, 건반 서랍 위치에 씀). 해제 함수를 돌려준다. */
+export function trackDock(dock) {
+  const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--tb', `${dock.offsetHeight}px`));
+  ro.observe(dock);
+  return () => ro.disconnect();
+}
+
 export const getJSON = async (url) => {
   const r = await fetch(url, { cache: 'no-store' });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);

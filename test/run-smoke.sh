@@ -4,7 +4,7 @@
 set -euo pipefail
 repo="$(cd "$(dirname "$0")/.." && pwd)"; data="$(realpath "${1:?데이터 폴더}")"
 T="$(mktemp -d /tmp/earcraft-e2e.XXXX)"; shots="$(realpath -m "${2:-$T/shots}")"; mkdir -p "$shots"; chmod 777 "$shots"
-cp "$repo/test/smoke.mjs" "$T/"
+cp "${SCRIPT:-$repo/test/smoke.mjs}" "$T/smoke.mjs"   # SCRIPT=다른 스크립트로 바꿔 실행 가능
 printf '%s\n' 'server { listen 80; root /srv/earcraft;' \
   '  location /data/ { alias /srv/earcraft-data/; }' '  location / { try_files $uri $uri/ =404; } }' > "$T/site.conf"
 net="earcraft-test-$$"
