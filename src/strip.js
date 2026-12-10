@@ -26,6 +26,7 @@ export function createStrip({ onSeek = null, onScrub = null } = {}) {
       const c = document.createElement('div');
       c.className = `beat st-${b.status} m-${m}` + (b.pos === 1 ? ' bar-start' : '') + (start ? ' chord-start' : '');
       c.dataset.i = i;
+      c.style.width = `${W}px`;          // 이름이 길어도 칸 너비는 그대로(재생선 계산과 맞춤)
       if (b.pos === 1) c.append(Object.assign(document.createElement('span'), { className: 'bn', textContent: b.bar }));
       if (start && m === 'show' && b.label !== 'N') {
         c.append(Object.assign(document.createElement('b'), { textContent: b.label }));

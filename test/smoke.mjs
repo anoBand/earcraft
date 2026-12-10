@@ -60,6 +60,8 @@ ok((await page.locator('.bar').nth(4).textContent()).includes('Db/F'), '마디 �
 
 // 코드 띠
 ok(await page.locator('.strip .beat').count() === review.beats.length, `코드 띠 ${review.beats.length}칸`);
+const misplaced = await page.$$eval('.strip .beat', (cs) => cs.filter((c, i) => c.offsetLeft !== i * 46 || c.offsetWidth !== 46).length);
+ok(misplaced === 0, `모든 칸이 46px 자리에 (어긋난 칸 ${misplaced})`);
 await page.locator('.bar').nth(6).click();
 await page.waitForTimeout(200);
 ok((await page.locator('.strip .beat.cur .bn').textContent()) === '7', '마디를 누르면 띠도 그 마디로');
@@ -107,6 +109,14 @@ const curBeatLabel = await page.locator('.strip .beat.cur').evaluate((e) => {
 });
 ok(nowLabel === curBeatLabel, `지금 코드 크게: ${nowLabel}`);
 ok(/^다음 \S+/.test(await page.textContent('.nx-label')) && /박 뒤/.test(await page.textContent('.nx-when')), `다음 코드: ${await page.textContent('.nx-label')} ${await page.textContent('.nx-when')}`);
+for (const n of [20, 60]) {
+  await tab('bars');
+  await page.locator('.bar').nth(n - 1).click();
+  await page.waitForTimeout(250);
+  const [head, cell] = await Promise.all([page.locator('.strip-head').boundingBox(), page.locator('.strip .beat.cur').boundingBox()]);
+  const x = head.x + head.width / 2;
+  ok(x >= cell.x - 1 && x <= cell.x + cell.width + 1, `${n}마디: 재생선이 지금 칸 안 (선 ${x.toFixed(1)}, 칸 ${cell.x.toFixed(1)}–${(cell.x + cell.width).toFixed(1)})`);
+}
 await page.screenshot({ path: `${SHOTS}/strip-review.png` });
 
 await tab('disputes');

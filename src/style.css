@@ -253,3 +253,7 @@ body.in-song main { padding: 0 12px; }
   .tp-row2 select { width: 62px; }
 }
 .q-card p:empty { display: none; }
+
+/* 칸 너비 고정: 코드 이름이 길면 칸이 넓어져 뒤 칸이 밀리고 재생선과 어긋났다 */
+.beat { flex: none; min-width: 0; }
+.beat b, .beat small { width: max-content; }
