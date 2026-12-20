@@ -121,6 +121,14 @@ export function keyInfo(key) {
   return { tonic: parseChord(root)?.pc ?? 0, minor: mode === 'minor', root };
 }
 
+/** i번째 박의 키(전조가 있으면 구간 키). review.keys: [{ beat, bar, key }] */
+export function keyAt(review, i) {
+  const ks = review.keys || [];
+  let k = review.key;
+  for (const x of ks) if (x.beat <= i) k = x.key;
+  return k;
+}
+
 export function romanOf(label, key) {
   const c = parseChord(label);
   if (!c) return '';
@@ -154,20 +162,22 @@ export function buildTimeline(review, decisions) {
     const m = /^s(\d+)$/.exec(k);
     if (m && v) for (let i = Number(m[1]); i < Number(m[1]) + (v.n || 1); i++) checkByBeat.set(i, v);
   }
+  const keyStarts = new Set((review.keys || []).filter((x) => x.beat > 0).map((x) => x.beat));
   const beats = review.beats.map(([t, bar, pos, chord, roman, st], i) => {
-    const base = { i, t, bar, pos };
+    const key = keyAt(review, i);
+    const base = { i, t, bar, pos, key, keyStart: keyStarts.has(i) };
     const fix = decisions[`bar${bar}`];
     const fixLabel = fix?.beats ? fix.beats[Math.min(fix.beats.length, Math.max(1, pos)) - 1] : fix?.label;
-    if (fixLabel) return { ...base, label: fixLabel, roman: romanOf(fixLabel, review.key), status: 'fixed' };
+    if (fixLabel) return { ...base, label: fixLabel, roman: romanOf(fixLabel, key), status: 'fixed' };
     const d = disputeByBeat.get(i);
     if (d) {
       const dec = decisions[d.id];
-      if (dec?.label) return { ...base, label: dec.label, roman: dec.roman || romanOf(dec.label, review.key), status: 'decided' };
+      if (dec?.label) return { ...base, label: dec.label, roman: dec.roman || romanOf(dec.label, key), status: 'decided' };
       return { ...base, label: chord, roman, status: 'unsure' };
     }
     const chk = (st === 'auto' || st === 'gap') && checkByBeat.get(i);
     if (chk) {
-      if (chk.label) return { ...base, label: chk.label, roman: chk.roman || romanOf(chk.label, review.key), status: 'confirmed' };
+      if (chk.label) return { ...base, label: chk.label, roman: chk.roman || romanOf(chk.label, key), status: 'confirmed' };
       return { ...base, label: chord, roman, status: 'unsure' };
     }
     return { ...base, label: chord, roman, status: st };
@@ -180,7 +190,7 @@ export function buildTimeline(review, decisions) {
       last.i1 = b.i;
       last.trusted = last.trusted && TRUSTED.has(b.status);
     } else {
-      segments.push({ i0: b.i, i1: b.i, start: b.t, bar: b.bar, label: b.label, roman: b.roman, trusted: TRUSTED.has(b.status) && b.label !== 'N' });
+      segments.push({ i0: b.i, i1: b.i, start: b.t, bar: b.bar, label: b.label, roman: b.roman, key: b.key, trusted: TRUSTED.has(b.status) && b.label !== 'N' });
     }
   }
   segments.forEach((s, k) => { s.end = k + 1 < segments.length ? segments[k + 1].start : review.duration; s.beats = s.i1 - s.i0 + 1; });

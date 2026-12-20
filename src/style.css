@@ -292,3 +292,9 @@ body.in-song main { padding: 0 12px; }
 
 .disputes > .dispute.here { box-shadow: 0 0 0 2px var(--accent); }
 .bar.decided.part { background: linear-gradient(135deg, var(--dec) 55%, var(--auto) 55%); }
+
+/* 전조 표시, 어색한 곳 */
+.beat .kc { position: absolute; top: 1px; right: 2px; font-size: 10px; font-weight: 700; color: #c0392b; z-index: 2; }
+.bar .kc { font-style: normal; font-weight: 700; color: #c0392b; }
+.cf-odd { margin: 0; padding: 6px 10px; border-radius: 8px; background: #fdebd0; color: #9c5700; font-size: 13px; font-weight: 600; }
+.cf-card.odd { border-color: #e0a040; }

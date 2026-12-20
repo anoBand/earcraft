@@ -29,7 +29,8 @@ export async function showReview(id, view) {
   const $ = (s) => node.querySelector(s);
   $('.title').textContent = review.title;
   const tr = review.sheetTranspose ? ` · 카포 ${review.sheetTranspose}` : '';
-  $('.meta').textContent = `${review.artist} · ${review.key} · ${Math.round(review.bpm)} BPM${tr}`;
+  const keyText = (review.keys || []).length > 1 ? review.keys.map((k) => k.key).join(' → ') : review.key;
+  $('.meta').textContent = `${review.artist} · ${keyText} · ${Math.round(review.bpm)} BPM${tr}`;
 
   // ── 탭: 마디 / 검수 (검수할 곳이 남아 있으면 검수부터)
   const tabs = [...node.querySelectorAll('.tab')], panes = [...node.querySelectorAll('.pane')];
@@ -146,6 +147,7 @@ export async function showReview(id, view) {
     if (document.activeElement !== seek) seek.value = t;
     time.textContent = fmt(t);
     drawer.update(t);
+    drawer.setKey(tl.beats[Math.max(0, tl.beatAt(t))]?.key);
     strip.update(t, !audio.paused);
     updateNowNext(t);
     let k = curBar;
@@ -183,7 +185,7 @@ export async function showReview(id, view) {
   function renderBars() {
     grid.replaceChildren(...bars.map((b, k) => {
       const e = el('button', { type: 'button', class: `bar ${barClass(b)}`, 'data-bar': b.n, onclick: () => openBar(b) },
-        el('span', { class: 'n' }, b.n),
+        el('span', { class: 'n' }, b.n, b.beats.some((x) => tl.beats[x.i].keyStart) ? el('em', { class: 'kc' }, ` → ${tl.beats[b.beats.find((x) => tl.beats[x.i].keyStart).i].key}`) : null),
         el('span', { class: 'ch' }, barLabel(b).map((c) => el('span', {}, c.chord, c.roman ? el('small', {}, c.roman) : null))));
       barEls[k] = e;
       return e;
@@ -318,7 +320,17 @@ export async function showReview(id, view) {
 
   // ── 빠른 귀 검수: 코드가 바뀔 때마다 들려주고 분석의 추측을 ✓ 하거나 후보에서 고른다
   const barDur = (60 / review.bpm) * (review.beatsPerBar || 4);
-  let cfIdx = Math.max(0, checks.findIndex((c) => !checkDone(c)));
+  // 어색한 곳(그 구간 키에서 벗어난 코드)을 먼저, 그다음 나머지를 곡 순서대로
+  const nextCheck = (from) => {
+    const pend = (c) => !checkDone(c);
+    const odd = checks.findIndex((c, k) => k > from && c.odd && pend(c));
+    if (odd >= 0) return odd;
+    const oddAny = checks.findIndex((c) => c.odd && pend(c));
+    if (oddAny >= 0) return oddAny;
+    const after = checks.findIndex((c, k) => k > from && pend(c));
+    return after >= 0 ? after : checks.findIndex(pend);
+  };
+  let cfIdx = Math.max(0, nextCheck(-1));
   const cf = (q) => node.querySelector(q) || view.querySelector(q);
   function cfCount() {
     const n = checks.filter(checkDone).length;
@@ -348,7 +360,11 @@ export async function showReview(id, view) {
     const dec = state.decisions[c.id];
     const prev = c.i0 > 0 ? tl.beats[c.i0 - 1] : null;
     const byFix = !dec && coveredByFix(c.i0, c.n);
+    const oddLeft = checks.filter((x) => x.odd && !checkDone(x)).length;
     cf('.cf-meta').textContent = `${cfIdx + 1}/${checks.length} · ${c.bar}마디 · ${fmt(c.start)} · ${c.n}박${dec ? ' · 확인함' : byFix ? ` · 마디에서 고침(${tl.beats[c.i0].label})` : ''}`;
+    cf('.cf-odd').hidden = !c.odd;
+    cf('.cf-odd').textContent = `⚠ ${tl.beats[c.i0].key}에서 벗어난 코드라 먼저 확인해요${oddLeft ? ` (어색한 곳 남음 ${oddLeft})` : ''}`;
+    cf('.cf-card').classList.toggle('odd', !!c.odd);
     cf('.cf-prev').textContent = prev ? `앞 코드: ${prev.label}${prev.roman ? ' · ' + prev.roman : ''}` : '곡의 첫 코드';
     cf('.cf-label').textContent = c.label;
     cf('.cf-roman').textContent = c.roman;
@@ -367,8 +383,8 @@ export async function showReview(id, view) {
     changed();
     renderBars();
     // 다음 확인 안 한 곳으로 (없으면 그다음)
-    const next = checks.findIndex((x, k) => k > cfIdx && !checkDone(x));
-    cfIdx = next >= 0 ? next : cfIdx + 1;
+    const next = nextCheck(cfIdx);
+    cfIdx = next >= 0 ? next : checks.length;
     cfRender();
     if (checks[cfIdx]) cfPlay(); else audio.pause();
   }

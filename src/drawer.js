@@ -83,6 +83,8 @@ export function mountPianoDrawer(slot, toggle, { review, audio, chordAt = null }
       }
     },
     refresh() { lastNow = null; },
+    /** 키가 바뀌면 건반 도수 표시도 그 키로 */
+    setKey(key) { if (key) piano.setTonic(keyInfo(key).tonic); },
     destroy() { piano.destroy(); document.body.classList.remove('piano-open'); },
   };
 }

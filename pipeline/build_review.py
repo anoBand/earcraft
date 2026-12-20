@@ -12,10 +12,11 @@ review.json
             답 키 s<첫 박>, 후보: 다른 모델의 답 + 헷갈리기 쉬운 코드(iii↔I, 관계조, 같은 근음 메이저/마이너)
   quizCount: 퀴즈에 쓸 수 있는(믿을 수 있는) 코드 구간 수
 """
-import json, os, sys
+import json, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from compare import PC, SHARP, FLAT, MAJ_RN, MIN_RN, madmom_chord, parse_chord  # noqa: E402
+from keys import find_keys, is_odd  # noqa: E402
 
 
 def main():
@@ -36,11 +37,14 @@ def main():
         c = parse_chord(label) if label not in (None, 'N') else None
         return (NAMES[c['pc']] + c['ext']) if c else label
 
-    def roman(label):
+    key_of = []          # 박마다 (으뜸음, 도수표) — 전조가 있으면 구간 키 기준 (아래에서 채움)
+
+    def roman(label, i=None):
         c = parse_chord(label) if label not in (None, 'N') else None
         if not c:
             return ''
-        r = RN[(c['pc'] - tonic) % 12]
+        t, rn = key_of[i] if (i is not None and key_of) else (tonic, RN)
+        r = rn[(c['pc'] - t) % 12]
         return r.lower() + ('°' if c['q'] == 'dim' else '') if c['q'] in ('min', 'dim') else r
 
     beats = []
@@ -59,6 +63,17 @@ def main():
             beats.append({'t': b['t'], 'bar': bar, 'sheet': None, 'analysis': lab, 'st': 'auto', 'chord': lab})
     for b, raw in zip(beats, an['beats']):
         b['pos'] = raw['pos']
+
+    # ── 구간별 키(전조). 도수는 박마다 그 구간 키로 계산한다
+    global_key = f"{NAMES[tonic]} {key_mode}"
+    keys = find_keys([b['chord'] for b in beats], global_key)
+    major_tonic_of = []
+    for k, (i0, name, t_major) in enumerate(keys):
+        end = keys[k + 1][0] if k + 1 < len(keys) else len(beats)
+        kr, km = name.split()
+        for _ in range(i0, end):
+            key_of.append((PC[kr], MIN_RN if km == 'minor' else MAJ_RN))
+            major_tonic_of.append(t_major)
 
     duration = float(info.get('duration') or an['segments_cnn'][-1][1])
     ends = [beats[i + 1]['t'] for i in range(len(beats) - 1)] + [duration]
@@ -85,11 +100,11 @@ def main():
         f, l = beats[d['first']], beats[d['last']]
         opts = []
         if d['sheet']:
-            opts.append({'src': 'sheet', 'label': d['sheet'], 'roman': roman(d['sheet'])})
+            opts.append({'src': 'sheet', 'label': d['sheet'], 'roman': roman(d['sheet'], d['first'])})
         elif d['hold'] and d['hold'] != d['analysis']:
-            opts.append({'src': 'hold', 'label': d['hold'], 'roman': roman(d['hold'])})   # 코드표에 없음 → 앞 코드가 이어진다고 봄
+            opts.append({'src': 'hold', 'label': d['hold'], 'roman': roman(d['hold'], d['first'])})   # 코드표에 없음 → 앞 코드가 이어진다고 봄
         if d['analysis'] and d['analysis'] != 'N':
-            opts.append({'src': 'analysis', 'label': d['analysis'], 'roman': roman(d['analysis'])})
+            opts.append({'src': 'analysis', 'label': d['analysis'], 'roman': roman(d['analysis'], d['first'])})
         out_disputes.append({'id': f"b{d['first']}", 'bar': f['bar'], 'lastBar': l['bar'], 'beats': d['last'] - d['first'] + 1,
                              'start': round(d['start'], 2), 'end': round(d['end'], 2),
                              'section': f.get('section') or beats[max(0, d['first'] - 1)].get('section') or '', 'options': opts})
@@ -112,7 +127,7 @@ def main():
         for a in out:
             if a not in seen:
                 seen.add(a)
-                res.append({'label': a, 'roman': roman(a)})
+                res.append({'label': a, 'roman': roman(a, i0)})
         return res[:4]
     in_dispute = set()
     for d in out_disputes:
@@ -129,7 +144,8 @@ def main():
         lab = beats[k]['chord']
         if lab != 'N':
             checks.append({'id': f's{k}', 'i0': k, 'n': j - k + 1, 'bar': beats[k]['bar'], 'start': round(beats[k]['t'], 2),
-                           'end': round(ends[j], 2), 'label': lab, 'roman': roman(lab), 'alts': alternatives(lab, k, j)})
+                           'end': round(ends[j], 2), 'label': lab, 'roman': roman(lab, k), 'alts': alternatives(lab, k, j),
+                           'odd': is_odd(lab, major_tonic_of[k])})      # 그 구간 키에서 벗어난 코드(먼저 확인)
         k = j + 1
 
     ans_path = os.path.join(src, 'answers.json')
@@ -171,11 +187,13 @@ def main():
         k = j + 1
 
     review = {
-        'id': info['id'], 'title': info.get('track') or info.get('title'), 'artist': info.get('artist') or info.get('uploader'),
+        'id': info['id'], 'title': info.get('track') or info.get('title'),
+        'artist': re.sub(r'\s*-\s*Topic$', '', info.get('artist') or info.get('uploader') or ''),   # 유튜브 자동 채널 '… - Topic'
         'album': info.get('album'), 'duration': round(duration, 2),
         'key': f"{NAMES[tonic]} {key_mode}", 'bpm': an['bpm'], 'beatsPerBar': an['beats_per_bar'],
         'sheetTranspose': cmp['transpose'] if cmp else None,
-        'beats': [[round(b['t'], 2), b['bar'], b['pos'], b['chord'], roman(b['chord']), b['st']] for b in beats],
+        'beats': [[round(b['t'], 2), b['bar'], b['pos'], b['chord'], roman(b['chord'], i), b['st']] for i, b in enumerate(beats)],
+        'keys': [{'beat': i0, 'bar': beats[i0]['bar'], 'key': name} for i0, name, _ in keys],
         'disputes': out_disputes,
         'answers': answers,
         'checks': checks,

@@ -1,6 +1,6 @@
 // 퀴즈 Lv.3: 곡을 들려주다가 코드가 바뀐 뒤 멈추고 "방금 코드의 도수는?"을 묻는다.
 // 정답은 검수로 확인된 박자만 쓴다(코드표와 일치, 검수함, 직접 고침).
-import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, romanOrder, trackDock } from './common.js';
+import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, keyAt, romanOrder, trackDock } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -33,8 +33,9 @@ export async function showQuiz(id, view) {
   const strip = createStrip();        // 퀴즈에서는 눌러서 이동하지 않음
   $('.strip-slot').append(strip.el);
   strip.setBeats(tl.beats);
-  const { root: keyRoot, minor } = keyInfo(review.key);
-  const tonicChord = keyRoot + (minor ? 'm' : '');
+  // 지금 문제 구간의 키 (전조가 있으면 바뀜)
+  const keyNow = () => (cur() ? keyAt(review, cur().i0) : review.key);
+  const tonicChord = () => { const { root, minor } = keyInfo(keyNow()); return root + (minor ? 'm' : ''); };
   const barDur = (60 / review.bpm) * (review.beatsPerBar || 4);
 
   // 물을 도수 (곡에 나오는 것 전부가 기본, 곡마다 기억)
@@ -126,8 +127,7 @@ export async function showQuiz(id, view) {
   const meta = $('.q-meta'), prevEl = $('.q-prevchord'), status = $('.q-status'), choices = $('.q-choices'), result = $('.q-result');
   const listenBtn = $('.q-listen'), nextBtn = $('.q-next'), hintI = $('.q-hint-i'), hintPrev = $('.q-hint-prev'), scoreEl = $('.q-score');
   hintI.textContent = `🎹 I`;
-  hintI.title = `으뜸화음 ${tonicChord}`;
-  hintI.addEventListener('click', () => drawer.hear(tonicChord));
+  hintI.addEventListener('click', () => drawer.hear(tonicChord()));
   hintPrev.addEventListener('click', () => { const p = prevSeg(); if (p) drawer.hear(p.label); });
   listenBtn.addEventListener('click', listen);
   nextBtn.addEventListener('click', next);
@@ -159,7 +159,10 @@ export async function showQuiz(id, view) {
       return;
     }
     const p = prevSeg();
-    meta.textContent = `문제 ${qi + 1}/${order.length} · ${s.bar}마디 · ${fmt(s.start)}`;
+    const k = keyNow();
+    drawer.setKey(k);
+    hintI.title = `으뜸화음 ${tonicChord()}`;
+    meta.textContent = `문제 ${qi + 1}/${order.length} · ${s.bar}마디 · ${fmt(s.start)}${(review.keys || []).length > 1 ? ` · ${k}` : ''}`;
     prevEl.textContent = prefs.quizPrev && p ? `앞 코드: ${p.roman}${phase === 'answered' ? ` (${p.label})` : ''}` : '';
     hintPrev.hidden = !(prefs.quizPrev && p);
     if (p) hintPrev.textContent = `🎹 앞`;
@@ -188,12 +191,12 @@ export async function showQuiz(id, view) {
   // 도수 → 이 곡 키의 코드 이름 (고른 답을 들려줄 때)
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   function guessLabel(r) {
-    const seg = usable.find((x) => x.roman === r);
+    const seg = usable.find((x) => x.roman === r && x.key === keyNow());
     if (seg) return seg.label;
     const m = /^([b#]?)([ivIV]+)(°?)/.exec(r || '');
     if (!m) return '';
     const semi = { i: 0, ii: 2, iii: 4, iv: 5, v: 7, vi: 9, vii: 11 }[m[2].toLowerCase()] + (m[1] === 'b' ? -1 : m[1] === '#' ? 1 : 0);
-    return NAMES[(keyInfo(review.key).tonic + semi + 12) % 12] + (m[3] ? 'dim' : m[2] === m[2].toLowerCase() ? 'm' : '');
+    return NAMES[(keyInfo(keyNow()).tonic + semi + 12) % 12] + (m[3] ? 'dim' : m[2] === m[2].toLowerCase() ? 'm' : '');
   }
 
   // ── 기록 (이 곡 / 전체)

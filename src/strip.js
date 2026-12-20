@@ -28,6 +28,7 @@ export function createStrip({ onSeek = null, onScrub = null } = {}) {
       c.dataset.i = i;
       c.style.width = `${W}px`;          // 이름이 길어도 칸 너비는 그대로(재생선 계산과 맞춤)
       if (b.pos === 1) c.append(Object.assign(document.createElement('span'), { className: 'bn', textContent: b.bar }));
+      if (b.keyStart) c.append(Object.assign(document.createElement('span'), { className: 'kc', textContent: `→ ${b.key.replace(' major', '').replace(' minor', 'm')}` }));
       if (start && m === 'show' && b.label !== 'N') {
         c.append(Object.assign(document.createElement('b'), { textContent: b.label }));
         if (b.roman) c.append(Object.assign(document.createElement('small'), { textContent: b.roman }));

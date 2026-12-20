@@ -7,7 +7,8 @@ const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
 const DEGREES = ['1', 'b2', '2', 'b3', '3', '4', '#4', '5', 'b6', '6', 'b7', '7'];
 const KEYMAP = 'awsedftgyhujkolp;';          // 기준 C부터 반음씩
 
-export function createPiano({ tonic = 0, onNote } = {}) {
+export function createPiano({ tonic: tonic0 = 0, onNote } = {}) {
+  let tonic = tonic0;
   const root = document.createElement('div');
   root.className = 'piano';
   const keys = new Map();
@@ -110,6 +111,8 @@ export function createPiano({ tonic = 0, onNote } = {}) {
     el: root,
     shift(oct) { base += 12 * oct; layout(); },
     setLabels(mode) { labelMode = mode; relabel(); },
+    /** 전조: 도수 표시 기준(으뜸음)을 바꾼다 */
+    setTonic(t) { if (t !== tonic) { tonic = t; relabel(); } },
     get labels() { return labelMode; },
     /** midis: 정확한 음(코드를 쳤을 때), cls: 'hl' */
     mark(midis, cls = 'hl', ms = 0) {
