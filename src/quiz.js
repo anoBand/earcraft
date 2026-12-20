@@ -1,6 +1,6 @@
 // 퀴즈 Lv.3: 곡을 들려주다가 코드가 바뀐 뒤 멈추고 "방금 코드의 도수는?"을 묻는다.
 // 정답은 검수로 확인된 박자만 쓴다(코드표와 일치, 검수함, 직접 고침).
-import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, keyAt, romanOrder, trackDock } from './common.js';
+import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, keyAt, romanOrder, trackDock, pauseWhenHidden } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -29,6 +29,8 @@ export async function showQuiz(id, view) {
   const audio = new Audio(`${DATA}/${id}/audio.m4a`);
   audio.preload = 'auto';
   audio.preservesPitch = true;
+  // 창이 안 보이면 멈춤. 듣는 중이었으면 바로 묻기로 넘어가 돌아와서 다시 듣거나 답할 수 있게
+  const unhide = pauseWhenHidden(audio, () => { if (phase === 'listening') { phase = 'ask'; render(); } });
   const drawer = mountPianoDrawer($('.piano-slot'), $('.piano-toggle'), { review, audio });   // 지금 코드 표시 없음
   const strip = createStrip();        // 퀴즈에서는 눌러서 이동하지 않음
   $('.strip-slot').append(strip.el);
@@ -257,5 +259,5 @@ export async function showQuiz(id, view) {
   renderAsk();
   rebuild();
   renderStats();
-  return () => { cancelAnimationFrame(raf); untrack(); window.removeEventListener('keydown', onKey); audio.pause(); audio.src = ''; drawer.destroy(); };
+  return () => { cancelAnimationFrame(raf); untrack(); unhide(); window.removeEventListener('keydown', onKey); audio.pause(); audio.src = ''; drawer.destroy(); };
 }

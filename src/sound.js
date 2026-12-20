@@ -41,6 +41,9 @@ export function chordMidis(label) {
 }
 
 let ctx = null, master = null, buffers = null, loading = null;
+
+// 창이 안 보이면(다른 탭·앱, 화면 꺼짐) 피아노 소리도 멈춘다. 다음에 건반을 누르면 다시 켜짐
+document.addEventListener('visibilitychange', () => { if (document.hidden && ctx && ctx.state === 'running') ctx.suspend(); });
 let volume = 0.8;
 
 function audio() {

@@ -224,6 +224,15 @@ ok((await other.textContent('.cf-meta')).includes('마디에서 고침'), `마�
 ok(await cfDone() > cfBefore, `확인 개수도 늘어남 ${cfBefore} → ${await cfDone()}`);
 ok((await other.textContent('.nb-label')) !== 'N' && !(await other.textContent('.nx-label')).includes('다음 N'), '다음 코드에 N 안 나옴');
 
+// 창이 안 보이면 곡 멈춤
+await page.goto(BASE + `/#/song/${withSheet.id}`); await page.waitForSelector('.tab');
+await page.click('.transport .play'); await page.waitForTimeout(800);
+ok((await page.getAttribute('.transport .play', 'aria-label')) === '일시 정지', '재생 중');
+await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+await page.waitForTimeout(200);
+ok((await page.getAttribute('.transport .play', 'aria-label')) === '재생', '다른 탭·앱으로 가면 멈춤');
+await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: false, configurable: true }); });
+
 // 퀴즈
 await page.goto(BASE + '/');
 await page.waitForSelector('.songs li');

@@ -17,6 +17,14 @@ export const el = (tag, attrs = {}, ...kids) => {
   return e;
 };
 
+/** 창이 안 보이면(다른 탭·앱으로 가거나 화면을 끄면) 곡을 멈춘다. 해제 함수를 돌려준다. */
+export function pauseWhenHidden(audio, onPause) {
+  const h = () => { if (document.hidden && !audio.paused) { audio.pause(); onPause?.(); } };
+  document.addEventListener('visibilitychange', h);
+  window.addEventListener('pagehide', h);
+  return () => { document.removeEventListener('visibilitychange', h); window.removeEventListener('pagehide', h); };
+}
+
 /** 화면 아래 고정 바의 높이를 --tb로 (본문 여백, 건반 서랍 위치에 씀). 해제 함수를 돌려준다. */
 export function trackDock(dock) {
   const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--tb', `${dock.offsetHeight}px`));

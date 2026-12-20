@@ -1,6 +1,6 @@
 // 검수 화면: 분석과 코드표가 다른 구간을 들어 보고 정답을 고른다.
 import { parseChord } from './sound.js';
-import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput } from './common.js';
+import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput, pauseWhenHidden } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -50,6 +50,7 @@ export async function showReview(id, view) {
   const audio = new Audio(`${DATA}/${id}/audio.m4a`);
   audio.preload = 'metadata';
   audio.preservesPitch = true;
+  const unhide = pauseWhenHidden(audio);
   const bars = groupBars(review);
   let tl = buildTimeline(review, state.decisions);
   const { disputeByBeat } = tl;
@@ -469,5 +470,5 @@ export async function showReview(id, view) {
       }
     });
   });
-  return () => { alive = false; clearTimeout(saveTimer); cancelAnimationFrame(raf); untrack(); audio.pause(); audio.src = ''; drawer.destroy(); };
+  return () => { alive = false; clearTimeout(saveTimer); cancelAnimationFrame(raf); untrack(); unhide(); audio.pause(); audio.src = ''; drawer.destroy(); };
 }
