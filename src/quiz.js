@@ -1,8 +1,9 @@
 // 퀴즈 Lv.3: 곡을 들려주다가 코드가 바뀐 뒤 멈추고 "방금 코드의 도수는?"을 묻는다.
 // 정답은 검수로 확인된 박자만 쓴다(코드표와 일치, 검수함, 직접 고침).
-import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, keyAt, romanOrder, trackDock, pauseWhenHidden } from './common.js';
+import { DATA, el, fmt, getJSON, prefs, savePrefs, loadDecisions, buildTimeline, keyInfo, keyAt, romanOrder, trackDock, pauseWhenHidden, routine } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
+import { parseChord, playNote } from './sound.js';
 
 const LOG = 'earcraft:quiz:v1';
 const loadLog = () => { try { return JSON.parse(localStorage.getItem(LOG)) || []; } catch { return []; } };
@@ -16,7 +17,7 @@ export function quizSegments(review, decisions) {
   return { tl, segs: tl.segments, usable: tl.segments.filter((s) => s.trusted && s.end - s.start >= beat * 0.5) };
 }
 
-export async function showQuiz(id, view) {
+export async function showQuiz(id, view, opts = {}) {
   const review = await getJSON(`${DATA}/${id}/review.json`);
   const { decisions } = loadDecisions(id, review);
   const { tl, segs, usable } = quizSegments(review, decisions);
@@ -183,11 +184,21 @@ export async function showQuiz(id, view) {
         el('p', { class: ok ? 'ok' : 'ng' }, ok ? `맞았어요 · ${s.roman} (${s.label})` : `정답 ${s.roman} (${s.label}) · 고른 답 ${picked}`),
         el('div', { class: 'row' },
           el('button', { type: 'button', onclick: () => drawer.hear(s.label) }, `🎹 정답 ${s.label}`),
-          ok ? null : el('button', { type: 'button', onclick: () => drawer.hear(guessLabel(picked)) }, `🎹 고른 답 ${guessLabel(picked)}`)));
+          ok ? null : el('button', { type: 'button', onclick: () => drawer.hear(guessLabel(picked)) }, `🎹 고른 답 ${guessLabel(picked)}`)),
+        ok && opts.routine ? humHint(s.label) : null);
     } else {
       result.replaceChildren();
     }
     scoreEl.textContent = score.n ? `맞힘 ${score.ok}/${score.n} · 연속 ${score.streak}` : '';
+  }
+
+  // 루틴: 맞힌 진행에서 베이스(근음)를 흥얼거리기 안내
+  function humHint(label) {
+    const c = parseChord(label);
+    if (!c) return null;
+    const bass = NAMES[c.bass];
+    return el('p', { class: 'hum' }, `🎵 이 코드의 베이스(근음) ${bass}를 흥얼거려 보세요 `,
+      el('button', { type: 'button', onclick: () => playNote(48 + c.bass, { dur: 1.6 }) }, `🎹 ${bass}`));
   }
 
   // 도수 → 이 곡 키의 코드 이름 (고른 답을 들려줄 때)
@@ -254,10 +265,28 @@ export async function showQuiz(id, view) {
   }
   window.addEventListener('keydown', onKey);
 
+  // ── 오늘의 루틴에서 왔으면 10분 타이머
+  let rtTimer = 0;
+  if (opts.routine) {
+    const bar = $('.q-routine'), tEl = $('.qr-time'), labelEl = $('.qr-label');   // 화면에 붙기 전에 잡아 둔다
+    bar.hidden = false;
+    const show = (d) => {
+      const left = Math.max(0, 600 - d.quizSec);
+      tEl.textContent = d.quiz ? '✓ 10분 끝' : fmt(left);
+      bar.classList.toggle('done', !!d.quiz);
+      labelEl.textContent = d.quiz ? '오늘의 퀴즈 끝! 더 해도 돼요' : '오늘의 루틴 · 퀴즈 10분';
+    };
+    show(routine.day());
+    rtTimer = setInterval(() => {
+      if (document.hidden) return;
+      show(routine.update((d) => { const quizSec = Math.min(600, d.quizSec + 1); return { ...d, quizSec, quiz: d.quiz || quizSec >= 600 }; }));
+    }, 1000);
+  }
+
   view.replaceChildren(node);
   const untrack = trackDock(view.querySelector('.q-dock'));
   renderAsk();
   rebuild();
   renderStats();
-  return () => { cancelAnimationFrame(raf); untrack(); unhide(); window.removeEventListener('keydown', onKey); audio.pause(); audio.src = ''; drawer.destroy(); };
+  return () => { clearInterval(rtTimer); cancelAnimationFrame(raf); untrack(); unhide(); window.removeEventListener('keydown', onKey); audio.pause(); audio.src = ''; drawer.destroy(); };
 }

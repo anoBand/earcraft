@@ -210,3 +210,57 @@ export function buildTimeline(review, decisions) {
   };
   return { beats, segments, beatAt, disputeByBeat };
 }
+
+// ── 오늘의 루틴 (날짜별 기록은 이 기기, 프레이즈는 서버가 있으면 서버)
+export const DEGREE_SEMI = { 1: 0, 2: 2, b3: 3, 3: 4, 4: 5, 5: 7, 6: 9, b7: 10, 7: 11 };
+// b3·4·b7·6·2·7 중 두 개씩 15가지. 이웃한 날은 같은 도수가 겹치지 않게 순서를 짰다
+const TARGET_PAIRS = [['b3', '6'], ['4', '7'], ['b7', '2'], ['b3', '4'], ['6', '7'], ['4', 'b7'], ['b3', '2'], ['4', '6'],
+  ['b7', '7'], ['6', '2'], ['b3', 'b7'], ['4', '2'], ['b3', '7'], ['b7', '6'], ['2', '7']];
+export function todayKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+const dayNumber = (key) => { const [y, m, d] = key.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / 864e5); };
+export const targetsFor = (key = todayKey()) => TARGET_PAIRS[((dayNumber(key) % 15) + 15) % 15];
+
+const ROUTINE = 'earcraft:routine:v1';
+export const routine = {
+  all() { try { return JSON.parse(localStorage.getItem(ROUTINE)) || { days: {} }; } catch { return { days: {} }; } },
+  day(key = todayKey()) { return { droneSec: 0, quizSec: 0, ...(this.all().days[key] || {}) }; },
+  update(fn, key = todayKey()) {
+    const a = this.all();
+    a.days[key] = fn({ droneSec: 0, quizSec: 0, ...(a.days[key] || {}) });
+    localStorage.setItem(ROUTINE, JSON.stringify(a));
+    return a.days[key];
+  },
+  done: (d) => !!(d.drone && d.quiz && d.phrase),
+  /** 연속 일수: 오늘 다 했으면 오늘부터, 아니면 어제부터 거꾸로 센다 */
+  streak() {
+    const days = this.all().days;
+    const t = new Date();
+    if (!this.done(days[todayKey(t)] || {})) t.setDate(t.getDate() - 1);
+    let n = 0;
+    while (this.done(days[todayKey(t)] || {})) { n++; t.setDate(t.getDate() - 1); }
+    return n;
+  },
+};
+
+const PHRASES = 'earcraft:phrases:v1';
+const localPhrases = () => { try { return JSON.parse(localStorage.getItem(PHRASES)) || []; } catch { return []; } };
+export const phrases = {
+  /** 서버가 있으면 서버 목록(브라우저에만 있던 것은 합쳐 올림), 없으면 브라우저 목록. 최신이 앞 */
+  async load() {
+    const local = localPhrases();
+    if (!(await apiAvailable())) return { list: local, server: false };
+    const server = (await api('GET', 'phrases')).phrases || [];
+    const ids = new Set(server.map((p) => p.id));
+    const extra = local.filter((p) => !ids.has(p.id));
+    let list = server;
+    if (extra.length) { list = [...extra, ...server]; await api('PUT', 'phrases', { phrases: list }); }
+    localStorage.removeItem(PHRASES);
+    return { list, server: true };
+  },
+  async save(list, server) {
+    if (server) await api('PUT', 'phrases', { phrases: list });
+    else localStorage.setItem(PHRASES, JSON.stringify(list));
+  },
+};

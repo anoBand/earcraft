@@ -20,6 +20,11 @@
     <section class="list">
       <h1>곡 목록</h1>
       <p class="hint">곡을 눌러 정답을 검수하고, 검수가 끝난 곡은 퀴즈로 연습합니다.</p>
+      <a class="routine-card" href="#/routine">
+        <strong>오늘의 루틴</strong>
+        <span class="rc-sub"></span>
+        <span class="rc-go">시작 ▶</span>
+      </a>
       <details class="add-song" hidden>
         <summary>＋ 곡 추가</summary>
         <form class="add-form">
@@ -139,6 +144,7 @@
           <a class="to-review switch" href="#/">검수</a>
         </header>
         <div class="strip-slot"></div>
+        <div class="q-routine" hidden><b class="qr-time"></b><span class="qr-label">오늘의 루틴 · 퀴즈 10분</span><a href="#/routine" class="qr-back">루틴으로</a></div>
       </div>
 
       <div class="q-card">
@@ -180,6 +186,56 @@
           <button type="button" class="q-next">다음 ▶</button>
         </div>
       </div>
+    </section>
+  </template>
+
+  <template id="tpl-routine">
+    <section class="routine">
+      <div class="top-stack">
+        <header class="appbar">
+          <a href="#/" class="back" aria-label="곡 목록">‹</a>
+          <div class="ab-text"><h1>오늘의 루틴</h1><p class="meta"><span class="rt-date"></span> · <span class="rt-streak"></span></p></div>
+        </header>
+        <div class="rt-steps"></div>
+      </div>
+
+      <section class="rt-card">
+        <h2>① 드론 + 도수 부르기 <small>5분</small></h2>
+        <p class="hint">으뜸음을 고르고 드론을 켠 채, 목표 도수를 소리 내어 불러 보세요. 맞는지는 버튼을 눌러 확인해요.</p>
+        <div class="chips rt-tonics"></div>
+        <div class="rt-row">
+          <button type="button" class="rt-drone">▶ 드론 켜기</button>
+          <label class="pp-vol">음량 <input type="range" class="rt-drone-vol" min="0.1" max="1" step="0.05"></label>
+        </div>
+        <div class="rt-bar"><i class="rt-drone-bar"></i></div>
+        <p class="rt-time"><span class="rt-drone-time"></span> <button type="button" class="rt-drone-done linkish">완료로 표시</button></p>
+        <p class="rt-target-text"></p>
+        <div class="rt-targets"></div>
+      </section>
+
+      <section class="rt-card">
+        <h2>② 퀴즈 <small>10분</small></h2>
+        <p class="hint">곡을 골라 퀴즈를 하세요. 10분 타이머가 함께 돌고, 맞힌 진행에서는 베이스(근음)를 흥얼거려 보세요.</p>
+        <select class="rt-song" aria-label="퀴즈 곡"></select>
+        <p class="hint rt-quiz-none" hidden>퀴즈를 할 수 있는 곡이 아직 없어요. 곡을 검수·확인하면 열려요.</p>
+        <div class="rt-bar"><i class="rt-quiz-bar"></i></div>
+        <div class="rt-row"><span class="rt-quiz-time"></span><a class="rt-quiz-go switch" href="#/">퀴즈 시작 ▶</a></div>
+      </section>
+
+      <section class="rt-card">
+        <h2>③ 오늘의 프레이즈</h2>
+        <p class="hint">오늘 외운 곡의 짧은 구간(2~4음)을 적어 두면, 기타 잡는 날 아래 모음에서 볼 수 있어요.</p>
+        <form class="rt-phrase-form add-form">
+          <input name="song" list="rt-song-list" placeholder="곡 이름" autocomplete="off">
+          <datalist id="rt-song-list" class="rt-song-list"></datalist>
+          <input name="notes" placeholder="구간: 3 2 1 또는 E D C (2~4음)" required autocomplete="off">
+          <input name="memo" placeholder="메모 (선택): 후렴 첫 소절, 기타 5프렛 등" autocomplete="off">
+          <button type="submit">저장</button>
+        </form>
+        <h3 class="rt-phrase-count"></h3>
+        <p class="hint rt-phrase-store"></p>
+        <ul class="rt-phrases"></ul>
+      </section>
     </section>
   </template>
 

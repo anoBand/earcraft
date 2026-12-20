@@ -3,6 +3,7 @@
   GET  /api/health                     살아 있는지
   GET  /api/jobs                       처리 중·최근 작업
   GET  /api/songs/<id>/sheet           지금 붙어 있는 코드표
+  GET/PUT /api/phrases  {phrases}      오늘의 루틴 프레이즈 모음(작업 폴더의 phrases.json)
   POST /api/songs        {url, sheet?} 곡 추가(유튜브·유튜브 뮤직 링크 또는 영상 ID). 코드표는 선택
   PUT  /api/songs/<id>/sheet  {sheet}  코드표 붙이기·바꾸기(빈 문자열이면 지움) → 다시 비교
   PUT  /api/songs/<id>/answers {decisions}  검수 답 저장 → review.json 다시 만듦
@@ -154,6 +155,10 @@ class Handler(BaseHTTPRequestHandler):
             with jobs_lock:
                 out = [j for j in jobs.values() if j['state'] in ('queued', 'running') or now - j['at'] < 3600]
             return self._send(200, sorted(out, key=lambda j: -j['at']))
+        if self.path == '/api/phrases':
+            path = os.path.join(WORK, 'phrases.json')
+            data = json.load(open(path, encoding='utf-8')) if os.path.exists(path) else {'phrases': []}
+            return self._send(200, data)
         m = re.match(r'^/api/songs/([A-Za-z0-9_-]{11})/sheet$', self.path)
         if m:
             path = os.path.join(WORK, m.group(1), 'sheet.txt')
@@ -187,6 +192,30 @@ class Handler(BaseHTTPRequestHandler):
     def do_PUT(self):
         if not self._writable():
             return
+        if self.path == '/api/phrases':
+            try:
+                items = self._body().get('phrases')
+                if not isinstance(items, list) or len(items) > 2000:
+                    raise ValueError('phrases 형식이 아닙니다')
+                clean = []
+                for p in items:
+                    if not isinstance(p, dict):
+                        raise ValueError('프레이즈 형식이 아닙니다')
+                    item = {}
+                    for k, lim in (('id', 40), ('date', 10), ('song', 120), ('songId', 11), ('notes', 80), ('memo', 300)):
+                        v = p.get(k)
+                        if v is None:
+                            continue
+                        if not isinstance(v, str) or len(v) > lim:
+                            raise ValueError(f'프레이즈의 {k}가 너무 깁니다')
+                        item[k] = v
+                    if not item.get('id') or not item.get('notes'):
+                        raise ValueError('프레이즈에 id와 음이 필요합니다')
+                    clean.append(item)
+                write_json(os.path.join(WORK, 'phrases.json'), {'phrases': clean})
+                return self._send(200, {'saved': len(clean)})
+            except (ValueError, json.JSONDecodeError) as e:
+                return self._send(400, {'error': str(e)})
         m = re.match(r'^/api/songs/([A-Za-z0-9_-]{11})/(answers|sheet)$', self.path)
         if not m:
             return self._send(404, {'error': 'not found'})

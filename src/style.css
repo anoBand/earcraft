@@ -298,3 +298,49 @@ body.in-song main { padding: 0 12px; }
 .bar .kc { font-style: normal; font-weight: 700; color: #c0392b; }
 .cf-odd { margin: 0; padding: 6px 10px; border-radius: 8px; background: #fdebd0; color: #9c5700; font-size: 13px; font-weight: 600; }
 .cf-card.odd { border-color: #e0a040; }
+
+/* 오늘의 루틴 */
+.routine-card { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 10px 0; padding: 14px; border-radius: 14px; background: var(--accent); color: #fff; text-decoration: none; }
+.routine-card strong { font-size: 17px; }
+.routine-card .rc-sub { grid-column: 1; font-size: 13px; opacity: .9; }
+.routine-card .rc-go { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-weight: 700; }
+.routine-card.done { background: var(--ok); color: var(--ok-fg); }
+.rt-steps { display: flex; gap: 6px; padding: 2px 0 4px; }
+.rt-step { flex: 1; text-align: center; padding: 4px 0; border-radius: 99px; background: var(--auto); color: var(--muted); font-size: 13px; font-weight: 600; }
+.rt-step.done { background: var(--ok); color: var(--ok-fg); }
+.rt-card { margin: 12px 0; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.rt-card h2 { margin: 0 0 4px; font-size: 17px; }
+.rt-card h2 small { font-weight: 400; color: var(--muted); font-size: 13px; }
+.rt-card h3 { font-size: 15px; margin: 14px 0 2px; }
+.rt-tonics { margin: 8px 0; }
+.rt-tonics .chip { min-width: 42px; }
+.rt-row { display: flex; align-items: center; gap: 10px; margin: 8px 0; flex-wrap: wrap; }
+.rt-row .switch { margin-left: auto; }
+.rt-drone { height: 48px; padding: 0 18px; font-size: 17px; font-weight: 700; border-radius: 12px; }
+.rt-drone.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.rt-bar { height: 6px; border-radius: 3px; background: var(--auto); overflow: hidden; }
+.rt-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .5s; }
+.rt-time { display: flex; justify-content: space-between; align-items: center; margin: 4px 0; font-size: 13px; color: var(--muted); }
+.linkish { border: 0; background: none; color: var(--accent); padding: 0; font-size: 13px; }
+.rt-target-text { margin: 10px 0 6px; font-weight: 600; }
+.rt-targets { display: grid; grid-template-columns: 1fr 2fr 2fr; gap: 8px; }
+.rt-deg { height: 68px; border-radius: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.rt-deg b { font-size: 26px; }
+.rt-deg small { color: var(--muted); }
+.rt-deg.ref { background: var(--auto); }
+.rt-song { width: 100%; height: 44px; margin: 6px 0; }
+.rt-phrases { list-style: none; padding: 0; display: grid; gap: 8px; }
+.rt-phrase { position: relative; padding: 10px 40px 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); }
+.rt-phrase.today { border-color: var(--accent); }
+.rp-head { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.rp-head span { color: var(--muted); }
+.rp-notes { font: 700 20px/1.3 ui-monospace, monospace; margin-top: 2px; }
+.rp-memo { font-size: 13px; color: var(--muted); }
+.rp-del { position: absolute; top: 8px; right: 8px; padding: 4px 6px; }
+.q-routine { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; padding: 6px 10px; border-radius: 10px; background: var(--dec); color: var(--dec-fg); font-size: 13px; }
+.q-routine b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.q-routine a { margin-left: auto; font-weight: 700; }
+.q-routine.done { background: var(--ok); color: var(--ok-fg); }
+.hum { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--ok); color: var(--ok-fg); font-weight: 600; }
+.hum button { margin-left: 6px; }
+.rt-quiz-go { padding: 12px 18px; border-radius: 12px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; }

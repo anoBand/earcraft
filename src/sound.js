@@ -131,3 +131,55 @@ export function playChord(label, { dur = 1.8 } = {}) {
   });
   return midis;
 }
+
+/** 한 음을 dur초 친다(도수 듣기 등). */
+export function playNote(midi, { dur = 1.4, vel = 0.7 } = {}) {
+  loadPiano();
+  const off = noteOn(midi, vel);
+  setTimeout(off, dur * 1000);
+}
+
+// ── 드론: 으뜸음(낮은 옥타브 + 한 옥타브 위)과 5도를 계속 울린다. 부드러운 첼로/오르간 느낌
+let drone = null;
+export function startDrone(pc, { volume = 0.5 } = {}) {
+  stopDrone(0.05);
+  const ac = audio();
+  const out = ac.createGain();
+  const lp = ac.createBiquadFilter();
+  lp.type = 'lowpass';
+  lp.frequency.value = 900;
+  lp.Q.value = 0.4;
+  out.gain.setValueAtTime(0, ac.currentTime);
+  out.gain.linearRampToValueAtTime(0.16 * volume, ac.currentTime + 1.2);
+  out.connect(lp).connect(master);
+  let root = 36 + pc;
+  if (root < 40) root += 12;                       // E2–D#3
+  const f = (m) => 440 * 2 ** ((m - 69) / 12);
+  const oscs = [];
+  const add = (midi, type, amp, detune = 0) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = type; o.frequency.value = f(midi); o.detune.value = detune; g.gain.value = amp;
+    o.connect(g).connect(out); o.start(); oscs.push(o);
+  };
+  add(root, 'sawtooth', 0.35, -4); add(root, 'sawtooth', 0.35, 4);   // 근음(두 개를 살짝 어긋나게: 따뜻하게)
+  add(root + 12, 'triangle', 0.5);                                   // 한 옥타브 위
+  add(root + 19, 'triangle', 0.3);                                   // 5도
+  drone = { out, oscs, pc, volume };
+  return true;
+}
+export function stopDrone(fade = 0.6) {
+  if (!drone) return;
+  const { out, oscs } = drone;
+  const t = ctx.currentTime;
+  out.gain.cancelScheduledValues(t);
+  out.gain.setValueAtTime(out.gain.value, t);
+  out.gain.linearRampToValueAtTime(0, t + fade);
+  oscs.forEach((o) => o.stop(t + fade + 0.05));
+  drone = null;
+}
+export const droneOn = () => !!drone;
+export function setDroneVolume(v) {
+  if (drone) { drone.volume = v; drone.out.gain.setTargetAtTime(0.16 * v, ctx.currentTime, 0.1); }
+}
+/** 화면으로 돌아왔을 때 드론을 다시 울리기(숨겨지면 오디오가 멈춰 있음) */
+export function resumeAudio() { if (ctx && ctx.state === 'suspended') ctx.resume(); }

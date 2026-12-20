@@ -330,5 +330,59 @@ if (!hasApi) {
   await page.screenshot({ path: `${SHOTS}/api-review.png` });
 }
 
+// 오늘의 루틴 (새 컨텍스트: 앞선 퀴즈 설정이 섞이지 않게)
+{
+  const ctx2 = await browser.newContext({ viewport: { width: 384, height: 740 }, isMobile: true, hasTouch: true });
+  const r = await ctx2.newPage();
+  r.on('pageerror', (e) => errors.push(String(e)));
+  r.on('console', (m) => m.type() === 'error' && !(m.text().startsWith('Failed to load resource') && (m.location()?.url || '').includes('/api/')) && errors.push(m.text()));
+  r.on('dialog', (d) => d.accept());
+  await r.goto(BASE + '/');
+  await r.waitForSelector('.routine-card');
+  ok((await r.textContent('.routine-card .rc-sub')).includes('0/3'), `목록에 루틴 카드: ${await r.textContent('.routine-card .rc-sub')}`);
+  await r.click('.routine-card');
+  await r.waitForSelector('.rt-deg');
+  const degs = await r.$$eval('.rt-targets .rt-deg:not(.ref) b', (bs) => bs.map((b) => b.textContent));
+  ok(degs.length === 2 && degs.every((d) => ['b3', '4', 'b7', '6', '2', '7'].includes(d)) && degs[0] !== degs[1], `오늘의 도수 ${degs.join(', ')}`);
+  await r.locator('.rt-tonics .chip', { hasText: /^G$/ }).click();
+  ok((await r.textContent('.rt-target-text')).includes('으뜸음 G'), `으뜸음 바꾸기: ${await r.textContent('.rt-target-text')}`);
+  await r.click('.rt-drone');
+  ok((await r.textContent('.rt-drone')).includes('끄기'), '드론 켜기');
+  await r.waitForTimeout(2300);
+  ok(/4:5\d 남음/.test(await r.textContent('.rt-drone-time')), `드론 타이머: ${await r.textContent('.rt-drone-time')}`);
+  await r.locator('.rt-targets .rt-deg').nth(1).click();
+  await r.click('.rt-drone');
+  ok((await r.textContent('.rt-drone')).includes('켜기'), '드론 끄기');
+  await r.click('.rt-drone-done');
+  ok((await r.textContent('.rt-steps')).includes('✓ ① 드론'), '① 완료 표시');
+  ok(await r.locator('.rt-song option').count() >= 1, `퀴즈 곡 ${await r.locator('.rt-song option').count()}개`);
+  await r.click('.rt-quiz-go');
+  await r.waitForSelector('.q-routine:not([hidden])');
+  ok(/^(10:00|9:5\d)$/.test(await r.textContent('.qr-time')), `퀴즈에 10분 타이머: ${await r.textContent('.qr-time')}`);
+  await r.click('.q-listen');
+  await r.locator('.choice').first().click();
+  ok((await r.textContent('.q-result')).includes('맞았어요') && await r.locator('.q-result .hum').count() === 1, `맞히면 근음 흥얼거리기 안내: ${await r.textContent('.q-result .hum')}`);
+  await r.waitForTimeout(1500);
+  await r.click('.qr-back');
+  await r.waitForSelector('.rt-quiz-time');
+  ok(/오늘 0:0[1-9]/.test(await r.textContent('.rt-quiz-time')), `퀴즈 시간 쌓임: ${await r.textContent('.rt-quiz-time')}`);
+  await r.fill('.rt-phrase-form input[name=notes]', '1');
+  await r.click('.rt-phrase-form button');
+  ok(await r.$eval('.rt-phrase-form input[name=notes]', (e) => !e.validity.valid), '음이 2~4개가 아니면 안내');
+  await r.fill('.rt-phrase-form input[name=song]', '오늘이야');
+  await r.fill('.rt-phrase-form input[name=notes]', '3 2 1');
+  await r.fill('.rt-phrase-form input[name=memo]', '후렴 첫 소절');
+  await r.click('.rt-phrase-form button');
+  await r.waitForFunction(() => document.querySelectorAll('.rt-phrase').length === 1);
+  ok((await r.textContent('.rt-steps')).includes('✓ ③ 프레이즈'), '③ 프레이즈 저장');
+  await r.reload(); await r.waitForSelector('.rt-phrase');
+  ok((await r.textContent('.rt-phrase .rp-notes')) === '3 2 1', `새로고침해도 프레이즈: ${await r.textContent('.rt-phrase-store')}`);
+  await r.screenshot({ path: `${SHOTS}/routine.png`, fullPage: true });
+  await r.click('.rp-del');
+  await r.waitForFunction(() => document.querySelectorAll('.rt-phrase').length === 0);
+  ok(true, '프레이즈 지우기');
+  await ctx2.close();
+}
+
 ok(errors.length === 0, '콘솔 오류 없음 ' + errors.join(' | '));
 await browser.close();

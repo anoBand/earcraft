@@ -1,7 +1,8 @@
 // earcraft: 곡 목록과 화면 전환. #/song/<id> 검수, #/quiz/<id> 퀴즈.
-import { DATA, el, getJSON, store, api, apiAvailable } from './common.js';
+import { DATA, el, getJSON, store, api, apiAvailable, routine } from './common.js';
 import { showReview } from './review.js';
 import { showQuiz } from './quiz.js';
+import { showRoutine } from './routine.js';
 
 const view = document.getElementById('view');
 let cleanup = () => {};
@@ -9,10 +10,12 @@ let cleanup = () => {};
 async function route() {
   cleanup();
   cleanup = () => {};
-  const m = /^#\/(song|quiz)\/([A-Za-z0-9_-]{11})$/.exec(location.hash);
-  document.body.classList.toggle('in-song', !!m);       // 곡 화면에서는 위 공통 머리글 대신 얇은 앱 바
+  const m = /^#\/(song|quiz)\/([A-Za-z0-9_-]{11})(\?routine)?$/.exec(location.hash);
+  const isRoutine = location.hash === '#/routine';
+  document.body.classList.toggle('in-song', !!m || isRoutine);       // 곡·루틴 화면은 위 공통 머리글 대신 얇은 앱 바
   try {
-    if (m) cleanup = (await (m[1] === 'song' ? showReview : showQuiz)(m[2], view)) || (() => {});
+    if (isRoutine) cleanup = (await showRoutine(view)) || (() => {});
+    else if (m) cleanup = (await (m[1] === 'song' ? showReview : showQuiz)(m[2], view, { routine: !!m[3] })) || (() => {});
     else cleanup = (await showList()) || (() => {});
     window.scrollTo(0, 0);
   } catch (err) {
@@ -50,6 +53,10 @@ async function showList() {
   const ul = $('.songs'), jobsUl = $('.jobs');
   const renderSongs = async () => ul.replaceChildren(...(await getJSON(`${DATA}/songs.json`)).map(songItem));
   await renderSongs();
+  const d = routine.day();
+  const n = ['drone', 'quiz', 'phrase'].filter((k) => d[k]).length;
+  node.querySelector('.rc-sub').textContent = routine.done(d) ? `오늘 끝! 연속 ${routine.streak()}일` : `드론 · 퀴즈 · 프레이즈 ${n}/3 · 연속 ${routine.streak()}일`;
+  if (routine.done(d)) node.querySelector('.routine-card').classList.add('done');
   view.replaceChildren(node);
 
   let alive = true, timer = 0;
