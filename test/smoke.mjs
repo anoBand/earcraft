@@ -222,6 +222,18 @@ await other.click('.bar-detail >> text=고치기 저장');
 await other.click('.tab[data-tab=confirm]');
 ok((await other.textContent('.cf-meta')).includes('마디에서 고침'), `마디를 고치면 확인 카드에 표시: ${await other.textContent('.cf-meta')}`);
 ok(await cfDone() > cfBefore, `확인 개수도 늘어남 ${cfBefore} → ${await cfDone()}`);
+// 코드 없음(N)
+const beforeN = await cfDone();
+await other.click('.cf-skip');
+await other.fill('.cf-other', 'n.c.');
+await other.click('.cf-other-ok');
+ok(await cfDone() === beforeN + 1, `"N.C."로 코드 없음 답하기 (${beforeN} → ${await cfDone()})`);
+await other.click('.tab[data-tab=bars]');
+await other.locator('.bar').nth(13).click();
+await other.fill('.bar-detail input', 'E . N .');
+await other.click('.bar-detail >> text=고치기 저장');
+ok(await other.$eval('.bar-detail input', (e) => e.validity.valid) && (await other.locator('.bar').nth(13).textContent()).includes('N'), `마디 고치기에 N: ${(await other.locator('.bar').nth(13).textContent()).replace(/\s+/g, ' ')}`);
+await other.click('.tab[data-tab=confirm]');
 ok((await other.textContent('.nb-label')) !== 'N' && !(await other.textContent('.nx-label')).includes('다음 N'), '다음 코드에 N 안 나옴');
 
 // 창이 안 보이면 곡 멈춤

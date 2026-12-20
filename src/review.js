@@ -1,6 +1,6 @@
 // 검수 화면: 분석과 코드표가 다른 구간을 들어 보고 정답을 고른다.
 import { parseChord } from './sound.js';
-import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput, pauseWhenHidden } from './common.js';
+import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput, pauseWhenHidden, normChord } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -225,7 +225,7 @@ export async function showReview(id, view) {
             renderBars();
           },
         }, '고치기 저장')),
-      el('p', { class: 'hint' }, `분석이 틀린 마디를 직접 고칩니다(이 마디 ${b.beats.length}박). 코드 하나면 마디 전체, 박마다 적으려면 "C#m F#m E E", 앞 박과 같으면 ".", 두 개면 반 마디씩. 비우고 저장하면 되돌립니다.`));
+      el('p', { class: 'hint' }, `분석이 틀린 마디를 직접 고칩니다(이 마디 ${b.beats.length}박). 코드 하나면 마디 전체, 박마다 적으려면 "C#m F#m E E", 앞 박과 같으면 ".", 코드가 없으면 "N", 두 개면 반 마디씩. 비우고 저장하면 되돌립니다.`));
     input.addEventListener('input', () => input.setCustomValidity(''));
   }
 
@@ -290,7 +290,7 @@ export async function showReview(id, view) {
     });
     const srcName = { sheet: '코드표', analysis: '분석', hold: '앞 코드 유지(코드표)' };
     const isSaved = saved[d.id] && JSON.stringify(saved[d.id]) === JSON.stringify(dec);
-    const other = el('input', { type: 'text', placeholder: '다른 코드', value: dec?.choice === 'other' ? dec.label : '', 'aria-label': '다른 코드' });
+    const other = el('input', { type: 'text', placeholder: '다른 코드 (없으면 N)', value: dec?.choice === 'other' ? dec.label : '', 'aria-label': '다른 코드' });
     other.addEventListener('input', () => other.setCustomValidity(''));
     const byFix = !dec && coveredByFix(Number(d.id.slice(1)), d.beats);
     const card = el('li', { class: 'dispute' + (dec || byFix ? ' has-dec' : '') + (hereId === d.id ? ' here' : ''), id: `d-${d.id}` },
@@ -308,8 +308,8 @@ export async function showReview(id, view) {
         el('button', { type: 'button', onclick: () => drawer.hear(other.value) }, '🎹'),
         el('button', {
           type: 'button', onclick: () => {
-            const v = other.value.trim();
-            if (!parseChord(v)) { other.setCustomValidity('코드 이름을 읽지 못했어요'); other.reportValidity(); return; }
+            const v = normChord(other.value);
+            if (!v) { other.setCustomValidity('코드 이름을 읽지 못했어요 (코드가 없으면 N)'); other.reportValidity(); return; }
             decide(d, { choice: 'other', label: v });
           },
         }, '이걸로'),
@@ -399,8 +399,8 @@ export async function showReview(id, view) {
     other.addEventListener('input', () => other.setCustomValidity(''));
     cf('.cf-other-hear').addEventListener('click', () => drawer.hear(other.value));
     cf('.cf-other-ok').addEventListener('click', () => {
-      const v = other.value.trim();
-      if (!parseChord(v)) { other.setCustomValidity('코드 이름을 읽지 못했어요'); other.reportValidity(); return; }
+      const v = normChord(other.value);
+      if (!v) { other.setCustomValidity('코드 이름을 읽지 못했어요 (코드가 없으면 N)'); other.reportValidity(); return; }
       cfDecide({ choice: 'other', label: v });
     });
     cf('.cf-unknown').addEventListener('click', () => cfDecide({ choice: 'unknown', label: null }));

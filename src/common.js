@@ -95,6 +95,13 @@ export function loadDecisions(id, review) {
   return state;
 }
 
+/** 사용자가 적은 코드 → 표준 이름. 'N', 'NC', 'N.C.'는 코드 없음('N'). 못 읽으면 null */
+export function normChord(v) {
+  const s = (v || '').trim();
+  if (/^n\.?c?\.?$/i.test(s)) return 'N';
+  return parseChord(s) ? s : null;
+}
+
 /**
  * 마디 고치기 입력 → 박마다 코드. 'E' 마디 전체, 'C#m F#m E E' 박마다, '.'은 앞 박과 같음, 'C#m E' 반 마디씩.
  * 반환 { beats } 또는 { error }
@@ -103,7 +110,7 @@ export function parseBarInput(text, nBeats) {
   const toks = text.trim().split(/[\s|]+/).filter(Boolean);
   if (!toks.length) return { beats: null };
   if (/^[.\-%]$/.test(toks[0])) return { error: '첫 칸은 코드여야 해요' };
-  const bad = toks.find((t) => !/^[.\-%]$/.test(t) && !parseChord(t));
+  const bad = toks.find((t) => !/^[.\-%]$/.test(t) && !normChord(t));
   if (bad) return { error: `코드 이름을 읽지 못했어요: ${bad}` };
   let per;
   if (toks.length === 1) per = nBeats;
@@ -113,7 +120,7 @@ export function parseBarInput(text, nBeats) {
   const beats = [];
   let prev = null;
   for (const t of toks) {
-    const c = /^[.\-%]$/.test(t) ? prev : t;
+    const c = /^[.\-%]$/.test(t) ? prev : normChord(t);
     prev = c;
     for (let k = 0; k < per; k++) beats.push(c);
   }

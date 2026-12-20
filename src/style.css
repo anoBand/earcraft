@@ -344,3 +344,5 @@ body.in-song main { padding: 0 12px; }
 .hum { margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: var(--ok); color: var(--ok-fg); font-weight: 600; }
 .hum button { margin-left: 6px; }
 .rt-quiz-go { padding: 12px 18px; border-radius: 12px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; }
+
+.beat b.nc { font-size: 13px; color: var(--muted); }
