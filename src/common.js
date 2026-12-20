@@ -95,6 +95,9 @@ export function loadDecisions(id, review) {
   return state;
 }
 
+/** 화면에 보일 코드 이름: 코드 없음(N)은 어디서나 'N.C.' */
+export const chordText = (label) => (label === 'N' ? 'N.C.' : label ?? '');
+
 /** 사용자가 적은 코드 → 표준 이름. 'N', 'NC', 'N.C.'는 코드 없음('N'). 못 읽으면 null */
 export function normChord(v) {
   const s = (v || '').trim();

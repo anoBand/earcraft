@@ -1,6 +1,6 @@
 // 검수 화면: 분석과 코드표가 다른 구간을 들어 보고 정답을 고른다.
 import { parseChord } from './sound.js';
-import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput, pauseWhenHidden, normChord } from './common.js';
+import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput, pauseWhenHidden, normChord, chordText } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -133,7 +133,7 @@ export async function showReview(id, view) {
     const key = `${k}|${left}`;
     if (key === nowKey) return;
     nowKey = key;
-    nbLabel.textContent = nowSeg && nowSeg.label !== 'N' ? nowSeg.label : '-';
+    nbLabel.textContent = nowSeg ? chordText(nowSeg.label) : '-';
     nbRoman.textContent = nowSeg?.roman || '';
     nxLabel.textContent = nextSeg ? `다음 ${nextSeg.label}` : '';
     nxWhen.textContent = nextSeg ? `${nextSeg.roman ? nextSeg.roman + ' · ' : ''}${left}박 뒤` : '';
@@ -187,7 +187,7 @@ export async function showReview(id, view) {
     grid.replaceChildren(...bars.map((b, k) => {
       const e = el('button', { type: 'button', class: `bar ${barClass(b)}`, 'data-bar': b.n, onclick: () => openBar(b) },
         el('span', { class: 'n' }, b.n, b.beats.some((x) => tl.beats[x.i].keyStart) ? el('em', { class: 'kc' }, ` → ${tl.beats[b.beats.find((x) => tl.beats[x.i].keyStart).i].key}`) : null),
-        el('span', { class: 'ch' }, barLabel(b).map((c) => el('span', {}, c.chord, c.roman ? el('small', {}, c.roman) : null))));
+        el('span', { class: 'ch' }, barLabel(b).map((c) => el('span', {}, chordText(c.chord), c.roman ? el('small', {}, c.roman) : null))));
       barEls[k] = e;
       return e;
     }));
@@ -367,8 +367,16 @@ export async function showReview(id, view) {
     cf('.cf-odd').textContent = `⚠ ${tl.beats[c.i0].key}에서 벗어난 코드라 먼저 확인해요${oddLeft ? ` (어색한 곳 남음 ${oddLeft})` : ''}`;
     cf('.cf-card').classList.toggle('odd', !!c.odd);
     cf('.cf-prev').textContent = prev ? `앞 코드: ${prev.label}${prev.roman ? ' · ' + prev.roman : ''}` : '곡의 첫 코드';
-    cf('.cf-label').textContent = c.label;
-    cf('.cf-roman').textContent = c.roman;
+    const mine = dec ? (dec.label ? chordText(dec.label) : '모르겠음') : byFix ? chordText(tl.beats[c.i0].label) : null;
+    cf('.cf-guess .hint').textContent = mine ? '내 답:' : '분석:';
+    cf('.cf-label').textContent = mine ?? c.label;
+    cf('.cf-roman').textContent = mine ? `${dec?.roman || ''} (분석 ${c.label})` : c.roman;
+    cf('.cf-guess').classList.toggle('decided', !!mine);
+    // 이 구간 안에 마디 고치기가 일부만 걸려 있으면 알려 준다(마디 고치기가 우선)
+    const fixedBars = [...new Set(tl.beats.slice(c.i0, c.i0 + c.n).filter((x) => x.status === 'fixed').map((x) => x.bar))];
+    if (fixedBars.length && !byFix) {
+      cf('.cf-meta').textContent += ` · ${fixedBars.map((n) => `${n}마디`).join(', ')}는 마디에서 고침(${fixedBars.map((n) => chordText(tl.beats.find((x) => x.bar === n).label)).join(', ')})`;
+    }
     cf('.cf-ok').classList.toggle('chosen', dec?.choice === 'ok');
     cf('.cf-alts').replaceChildren(...c.alts.map((a) => el('div', { class: 'opt' + (dec?.label === a.label && dec.choice === 'alt' ? ' chosen' : '') },
       el('button', { type: 'button', class: 'pick', onclick: () => cfDecide({ choice: 'alt', label: a.label, roman: a.roman }) },

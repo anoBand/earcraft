@@ -225,9 +225,15 @@ ok(await cfDone() > cfBefore, `확인 개수도 늘어남 ${cfBefore} → ${awai
 // 코드 없음(N)
 const beforeN = await cfDone();
 await other.click('.cf-skip');
+const nBar = await cfBar();
 await other.fill('.cf-other', 'n.c.');
 await other.click('.cf-other-ok');
 ok(await cfDone() === beforeN + 1, `"N.C."로 코드 없음 답하기 (${beforeN} → ${await cfDone()})`);
+await other.click('.tab[data-tab=bars]');
+await other.locator('.bar').nth(nBar - 1).click();
+await other.click('.tab[data-tab=confirm]');
+ok((await other.textContent('.cf-label')) === 'N.C.' && (await other.textContent('.cf-guess .hint')) === '내 답:', `돌아오면 카드에 내 답: ${await other.textContent('.cf-guess')}`);
+ok((await other.locator('.bar').nth(nBar - 1).textContent()).includes('N.C.'), '마디 칸도 N.C.');
 await other.click('.tab[data-tab=bars]');
 await other.locator('.bar').nth(13).click();
 await other.fill('.bar-detail input', 'E . N .');

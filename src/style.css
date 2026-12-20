@@ -346,3 +346,5 @@ body.in-song main { padding: 0 12px; }
 .rt-quiz-go { padding: 12px 18px; border-radius: 12px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 700; }
 
 .beat b.nc { font-size: 13px; color: var(--muted); }
+
+.cf-guess.decided b { color: var(--dec-fg); }
