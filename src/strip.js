@@ -32,8 +32,6 @@ export function createStrip({ onSeek = null, onScrub = null } = {}) {
       if (start && m === 'show' && b.label !== 'N') {
         c.append(Object.assign(document.createElement('b'), { textContent: b.label }));
         if (b.roman) c.append(Object.assign(document.createElement('small'), { textContent: b.roman }));
-      } else if (start && m === 'show' && b.label === 'N' && b.status !== 'auto') {
-        c.append(Object.assign(document.createElement('b'), { className: 'nc', textContent: 'N.C.' }));   // 코드 없음으로 정한 곳
       } else if (start && m === 'ask') {
         c.append(Object.assign(document.createElement('b'), { textContent: '?' }));
       }

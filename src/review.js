@@ -1,6 +1,6 @@
 // 검수 화면: 분석과 코드표가 다른 구간을 들어 보고 정답을 고른다.
 import { parseChord } from './sound.js';
-import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput, pauseWhenHidden, normChord, chordText } from './common.js';
+import { DATA, el, fmt, getJSON, store, loadDecisions, buildTimeline, trackDock, api, apiAvailable, waitJob, parseBarInput, pauseWhenHidden, normChord, chordText, keyInfo, romanOf } from './common.js';
 import { mountPianoDrawer } from './drawer.js';
 import { createStrip } from './strip.js';
 
@@ -41,10 +41,10 @@ export async function showReview(id, view) {
   tabs.forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
   const pending = review.disputes.filter((d) => !state.decisions[d.id]).length;
   const checks = review.checks || [];
-  const hasConfirm = checks.length >= 3;
+  const confirmBars = new Set(review.beats.filter((b) => b[5] === 'auto' || b[5] === 'gap').map((b) => b[1]));
+  const hasConfirm = confirmBars.size >= 3;
   node.querySelector('.tab[data-tab=confirm]').hidden = !hasConfirm;
-  const checksPending = checks.filter((c) => !state.decisions[c.id]).length;
-  showTab(review.disputes.length && pending ? 'disputes' : hasConfirm && checksPending && !review.disputes.length ? 'confirm' : 'bars');
+  let firstTab = review.disputes.length && pending ? 'disputes' : 'bars';    // 확인할 마디가 남았으면 아래에서 confirm으로
   $('.to-quiz').href = `#/quiz/${id}`;
 
   const audio = new Audio(`${DATA}/${id}/audio.m4a`);
@@ -319,97 +319,142 @@ export async function showReview(id, view) {
     cards.set(d.id, card);
   }
 
-  // ── 빠른 귀 검수: 코드가 바뀔 때마다 들려주고 분석의 추측을 ✓ 하거나 후보에서 고른다
+  // ── 빠른 귀 검수: 마디 하나 = 카드 하나. 답은 [마디] 탭과 같은 기록(bar<n>)에 쓴다
   const barDur = (60 / review.bpm) * (review.beatsPerBar || 4);
-  // 어색한 곳(그 구간 키에서 벗어난 코드)을 먼저, 그다음 나머지를 곡 순서대로
-  const nextCheck = (from) => {
-    const pend = (c) => !checkDone(c);
-    const odd = checks.findIndex((c, k) => k > from && c.odd && pend(c));
-    if (odd >= 0) return odd;
-    const oddAny = checks.findIndex((c) => c.odd && pend(c));
-    if (oddAny >= 0) return oddAny;
-    const after = checks.findIndex((c, k) => k > from && pend(c));
-    return after >= 0 ? after : checks.findIndex(pend);
+  const checkOfBeat = new Map();               // 박 → 분석 코드 구간(후보·어색함 정보)
+  for (const c of checks) for (let i = c.i0; i < c.i0 + c.n; i++) checkOfBeat.set(i, c);
+  const isAuto = (x) => (x.st === 'auto' || x.st === 'gap') && !disputeByBeat.get(x.i);
+  const items = bars.filter((b) => b.beats.some(isAuto)).map((b) => ({
+    bar: b.n, b, start: b.start, end: b.end, odd: b.beats.some((x) => isAuto(x) && checkOfBeat.get(x.i)?.odd),
+  }));
+  const itemKey = (it) => `bar${it.bar}`;
+  // 예전 방식(코드 구간 s<박>)으로 답한 것도 인정
+  const itemDone = (it) => !!state.decisions[itemKey(it)]
+    || it.b.beats.filter(isAuto).every((x) => state.decisions[checkOfBeat.get(x.i)?.id]);
+  /** 분석 기준으로 마디를 코드별 조각으로: [{ from, to, label, roman, alts }] */
+  const partsOf = (it) => {
+    const out = [];
+    it.b.beats.forEach((x, k) => {
+      const label = review.beats[x.i][3], last = out[out.length - 1];
+      if (last && last.label === label) last.to = k;
+      else out.push({ from: k, to: k, label, roman: review.beats[x.i][4], alts: checkOfBeat.get(x.i)?.alts || [] });
+    });
+    // 분석이 '코드 없음'인 조각: 그 키의 으뜸화음과 바로 다음 코드를 후보로
+    for (const p of out) {
+      if (p.label !== 'N' || p.alts.length) continue;
+      const i = it.b.beats[p.from].i, key = tl.beats[i].key, { root, minor } = keyInfo(key);
+      const next = review.beats.slice(it.b.beats[p.to].i + 1).find((b) => b[3] !== 'N')?.[3];
+      p.alts = [...new Set([root + (minor ? 'm' : ''), next].filter(Boolean))].map((l) => ({ label: l, roman: romanOf(l, key) }));
+    }
+    return out;
   };
-  let cfIdx = Math.max(0, nextCheck(-1));
+  const finalBeats = (it) => it.b.beats.map((x) => tl.beats[x.i].label);   // 지금 정답(우선순위 반영)
+  const barText = (labels) => {
+    const out = [];
+    for (const l of labels) if (!out.length || out[out.length - 1] !== l) out.push(l);
+    return out.every((l) => l === 'N') ? '빈 마디' : out.map((l) => chordText(l) || '·').join(' ');
+  };
+  const nextItem = (from) => {
+    const pend = (it) => !itemDone(it);
+    const odd = items.findIndex((it, k) => k > from && it.odd && pend(it));
+    if (odd >= 0) return odd;
+    const oddAny = items.findIndex((it) => it.odd && pend(it));
+    if (oddAny >= 0) return oddAny;
+    const after = items.findIndex((it, k) => k > from && pend(it));
+    return after >= 0 ? after : items.findIndex(pend);
+  };
+  let cfIdx = Math.max(0, nextItem(-1));
   const cf = (q) => node.querySelector(q) || view.querySelector(q);
   function cfCount() {
-    const n = checks.filter(checkDone).length;
-    cf('.cf-count').textContent = `${n}/${checks.length}`;
+    const n = items.filter(itemDone).length;
+    cf('.cf-count').textContent = `${n}/${items.length}`;
     return n;
   }
   function cfPlay() {
-    const c = checks[cfIdx];
-    if (!c) return;
-    const p = tl.segments.find((g) => c.i0 - 1 >= g.i0 && c.i0 - 1 <= g.i1);
-    const from = Math.max(0, p ? Math.max(p.start, c.start - barDur) : c.start - barDur);
+    const it = items[cfIdx];
+    if (!it) return;
     if (loop) setLoop(null);
-    audio.currentTime = from;
-    stopAt = Math.min(c.end, c.start + barDur) + 0.05;
+    audio.currentTime = Math.max(0, it.start - barDur);     // 앞 마디부터
+    stopAt = it.end + 0.05;
     strip.follow();
     audio.play().catch(() => {});
   }
   function cfRender() {
     const n = cfCount();
-    const c = checks[cfIdx];
-    if (!c) {
-      cf('.cf-meta').textContent = `다 확인했어요 (${n}/${checks.length}). 퀴즈에서 연습해 보세요.`;
-      for (const q of ['.cf-prev', '.cf-guess', '.cf-ok', '.cf-alt-hint', '.cf-alts']) cf(q).hidden = true;
+    const it = items[cfIdx];
+    const parts = ['.cf-prev', '.cf-guess', '.cf-ok', '.cf-alt-hint', '.cf-alts', '.cf-edit'];
+    if (!it) {
+      cf('.cf-meta').textContent = `다 확인했어요 (${n}/${items.length}). 퀴즈에서 연습해 보세요.`;
+      cf('.cf-odd').hidden = true;
+      for (const q of parts) cf(q).hidden = true;
       return;
     }
-    for (const q of ['.cf-prev', '.cf-guess', '.cf-ok', '.cf-alt-hint', '.cf-alts']) cf(q).hidden = false;
-    const dec = state.decisions[c.id];
-    const prev = c.i0 > 0 ? tl.beats[c.i0 - 1] : null;
-    const byFix = !dec && coveredByFix(c.i0, c.n);
-    const oddLeft = checks.filter((x) => x.odd && !checkDone(x)).length;
-    cf('.cf-meta').textContent = `${cfIdx + 1}/${checks.length} · ${c.bar}마디 · ${fmt(c.start)} · ${c.n}박${dec ? ' · 확인함' : byFix ? ` · 마디에서 고침(${tl.beats[c.i0].label})` : ''}`;
-    cf('.cf-odd').hidden = !c.odd;
-    cf('.cf-odd').textContent = `⚠ ${tl.beats[c.i0].key}에서 벗어난 코드라 먼저 확인해요${oddLeft ? ` (어색한 곳 남음 ${oddLeft})` : ''}`;
-    cf('.cf-card').classList.toggle('odd', !!c.odd);
-    cf('.cf-prev').textContent = prev ? `앞 코드: ${prev.label}${prev.roman ? ' · ' + prev.roman : ''}` : '곡의 첫 코드';
-    const mine = dec ? (dec.label ? chordText(dec.label) : '모르겠음') : byFix ? chordText(tl.beats[c.i0].label) : null;
+    for (const q of parts) cf(q).hidden = false;
+    const dec = state.decisions[itemKey(it)];
+    const done = itemDone(it);
+    const oddLeft = items.filter((x) => x.odd && !itemDone(x)).length;
+    const how = !done ? '' : dec?.choice === 'unknown' ? ' · 모르겠음' : dec?.choice === 'manual' ? ' · 마디에서 고침' : ' · 확인함';
+    cf('.cf-meta').textContent = `${cfIdx + 1}/${items.length} · ${it.bar}마디 · ${fmt(it.start)}${how}`;
+    cf('.cf-odd').hidden = !it.odd;
+    cf('.cf-odd').textContent = `⚠ ${tl.beats[it.b.beats[0].i].key}에서 벗어난 코드가 있어 먼저 확인해요${oddLeft ? ` (어색한 곳 남음 ${oddLeft})` : ''}`;
+    cf('.cf-card').classList.toggle('odd', !!it.odd);
+    const i0 = it.b.beats[0].i;
+    const prev = i0 > 0 ? tl.beats[i0 - 1] : null;
+    cf('.cf-prev').textContent = prev ? `앞 코드: ${chordText(prev.label) || '빈 마디'}${prev.roman ? ' · ' + prev.roman : ''}` : '곡의 첫 마디';
+    const ps = partsOf(it);
+    const analysisText = barText(it.b.beats.map((x) => review.beats[x.i][3]));
+    const mine = done ? (dec?.choice === 'unknown' ? '모르겠음' : barText(finalBeats(it))) : null;
     cf('.cf-guess .hint').textContent = mine ? '내 답:' : '분석:';
-    cf('.cf-label').textContent = mine ?? c.label;
-    cf('.cf-roman').textContent = mine ? `${dec?.roman || ''} (분석 ${c.label})` : c.roman;
+    cf('.cf-label').textContent = mine ?? analysisText;
+    cf('.cf-roman').textContent = mine ? `(분석 ${analysisText})` : ps.map((p) => p.roman).filter(Boolean).join(' ');
     cf('.cf-guess').classList.toggle('decided', !!mine);
-    // 이 구간 안에 마디 고치기가 일부만 걸려 있으면 알려 준다(마디 고치기가 우선)
-    const fixedBars = [...new Set(tl.beats.slice(c.i0, c.i0 + c.n).filter((x) => x.status === 'fixed').map((x) => x.bar))];
-    if (fixedBars.length && !byFix) {
-      cf('.cf-meta').textContent += ` · ${fixedBars.map((n) => `${n}마디`).join(', ')}는 마디에서 고침(${fixedBars.map((n) => chordText(tl.beats.find((x) => x.bar === n).label)).join(', ')})`;
-    }
     cf('.cf-ok').classList.toggle('chosen', dec?.choice === 'ok');
-    cf('.cf-alts').replaceChildren(...c.alts.map((a) => el('div', { class: 'opt' + (dec?.label === a.label && dec.choice === 'alt' ? ' chosen' : '') },
-      el('button', { type: 'button', class: 'pick', onclick: () => cfDecide({ choice: 'alt', label: a.label, roman: a.roman }) },
-        el('b', {}, a.label), el('small', {}, a.roman)),
-      el('button', { type: 'button', class: 'hear', 'aria-label': `${a.label} 피아노로 듣기`, onclick: () => drawer.hear(a.label) }, '🎹'))));
-    cf('.cf-other').value = dec?.choice === 'other' ? dec.label : '';
+    // 조각마다 후보: 누르면 그 조각만 바꿔 마디 답으로 저장
+    const cur = finalBeats(it);
+    cf('.cf-alts').replaceChildren(...ps.map((p) => el('div', { class: 'cf-part' },
+      ps.length > 1 ? el('span', { class: 'cf-part-name' }, `${p.from + 1}${p.to > p.from ? `–${p.to + 1}` : ''}박 ${chordText(p.label)}:`) : null,
+      el('div', { class: 'opts' }, p.alts.map((a) => el('div', { class: 'opt' + (dec && cur.slice(p.from, p.to + 1).every((l) => l === a.label) ? ' chosen' : '') },
+        el('button', { type: 'button', class: 'pick', onclick: () => {
+          const beats = finalBeats(it).map((l, k) => (k >= p.from && k <= p.to ? a.label : (dec ? l : review.beats[it.b.beats[k].i][3])));
+          cfDecide(beatsDecision('alt', beats));
+        } }, el('b', {}, a.label), el('small', {}, a.roman)),
+        el('button', { type: 'button', class: 'hear', 'aria-label': `${a.label} 피아노로 듣기`, onclick: () => drawer.hear(a.label) }, '🎹')))))));
+    cf('.cf-other').value = dec?.choice === 'manual' ? (dec.text || (dec.label === 'N' ? 'N' : dec.label || '')) : '';
+    cf('.cf-other').placeholder = `박마다 직접: 예) ${ps.map((p) => p.label).join(' . ')}  (빈 박은 N)`;
   }
+  const beatsDecision = (choice, beats) => (beats.every((l) => l === beats[0])
+    ? { choice, label: beats[0] } : { choice, label: beats[0], beats });
   function cfDecide(dec) {
-    const c = checks[cfIdx];
-    state.decisions[c.id] = { ...dec, n: c.n, at: Date.now() };
+    const it = items[cfIdx];
+    state.decisions[itemKey(it)] = { ...dec, at: Date.now() };
     store.save(id, state);
     scheduleSave();
     changed();
-    renderBars();
-    // 다음 확인 안 한 곳으로 (없으면 그다음)
-    const next = nextCheck(cfIdx);
-    cfIdx = next >= 0 ? next : checks.length;
+    const next = nextItem(cfIdx);
+    cfIdx = next >= 0 ? next : items.length;
     cfRender();
-    if (checks[cfIdx]) cfPlay(); else audio.pause();
+    if (items[cfIdx]) cfPlay(); else audio.pause();
   }
   if (hasConfirm) {
-    cf('.cf-ok').addEventListener('click', () => { const c = checks[cfIdx]; cfDecide({ choice: 'ok', label: c.label, roman: c.roman }); });
-    cf('.cf-hear-guess').addEventListener('click', () => drawer.hear(checks[cfIdx]?.label));
+    cf('.cf-ok').addEventListener('click', () => {
+      const it = items[cfIdx];
+      cfDecide(beatsDecision('ok', it.b.beats.map((x) => (isAuto(x) ? review.beats[x.i][3] : tl.beats[x.i].label))));
+    });
+    cf('.cf-hear-guess').addEventListener('click', () => { const it = items[cfIdx]; if (it) drawer.hear(review.beats[it.b.beats[0].i][3]); });
     cf('.cf-replay').addEventListener('click', cfPlay);
     cf('.cf-back').addEventListener('click', () => { cfIdx = Math.max(0, cfIdx - 1); cfRender(); cfPlay(); });
-    cf('.cf-skip').addEventListener('click', () => { cfIdx = Math.min(checks.length, cfIdx + 1); cfRender(); if (checks[cfIdx]) cfPlay(); });
+    cf('.cf-skip').addEventListener('click', () => { cfIdx = Math.min(items.length, cfIdx + 1); cfRender(); if (items[cfIdx]) cfPlay(); });
+    cf('.cf-empty').addEventListener('click', () => cfDecide({ choice: 'manual', label: 'N' }));
     const other = cf('.cf-other');
     other.addEventListener('input', () => other.setCustomValidity(''));
-    cf('.cf-other-hear').addEventListener('click', () => drawer.hear(other.value));
+    cf('.cf-other-hear').addEventListener('click', () => drawer.hear(other.value.trim().split(/\s+/)[0]));
     cf('.cf-other-ok').addEventListener('click', () => {
-      const v = normChord(other.value);
-      if (!v) { other.setCustomValidity('코드 이름을 읽지 못했어요 (코드가 없으면 N)'); other.reportValidity(); return; }
-      cfDecide({ choice: 'other', label: v });
+      const it = items[cfIdx];
+      const r = parseBarInput(other.value, it.b.beats.length);
+      if (r.error || !r.beats) { other.setCustomValidity(r.error || '코드를 적어 주세요'); other.reportValidity(); return; }
+      const d = beatsDecision('manual', r.beats);
+      if (d.beats) d.text = other.value.trim();
+      cfDecide(d);
     });
     cf('.cf-unknown').addEventListener('click', () => cfDecide({ choice: 'unknown', label: null }));
     cfRender();
@@ -426,8 +471,9 @@ export async function showReview(id, view) {
   function syncTo(t) {
     const i = tl.beatAt(t);
     if (hasConfirm) {
-      let k = checks.findIndex((c) => i >= c.i0 && i < c.i0 + c.n);
-      if (k < 0) k = checks.findIndex((c) => c.start > t);
+      const bar = tl.beats[Math.max(0, i)]?.bar;
+      let k = items.findIndex((it) => it.bar === bar);
+      if (k < 0) k = items.findIndex((it) => it.start > t);
       if (k >= 0 && k !== cfIdx) { cfIdx = k; cfRender(); }
     }
     const d = review.disputes.find((x) => i >= Number(x.id.slice(1)) && i < Number(x.id.slice(1)) + x.beats);
@@ -448,6 +494,8 @@ export async function showReview(id, view) {
     try { await navigator.clipboard.writeText(out); view.querySelector('.copy').textContent = '복사됨'; } catch { ta.select(); }
   });
 
+  if (firstTab === 'bars' && hasConfirm && !review.disputes.length && items.some((it) => !itemDone(it))) firstTab = 'confirm';
+  showTab(firstTab);
   view.replaceChildren(node);
   renderBars();
   renderHead();

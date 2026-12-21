@@ -192,7 +192,7 @@ ok((await other.textContent('.disputes-head')).includes('코드표가 없어'), 
 ok((await other.getAttribute('.tab[data-tab=confirm]', 'aria-selected')) === 'true', '코드표 없는 곡은 확인 탭부터');
 const cfTotal = Number(/\/(\d+)/.exec(await other.textContent('.cf-count'))[1]);
 ok(cfTotal > 50 && (await other.textContent('.cf-meta')).startsWith(`1/${cfTotal}`), `확인할 코드 ${cfTotal}개`);
-ok((await other.textContent('.cf-label')).length > 0 && await other.locator('.cf-alts .pick').count() >= 2, `분석 추측 ${await other.textContent('.cf-label')} + 후보 ${await other.locator('.cf-alts .pick').count()}개`);
+ok((await other.textContent('.cf-label')).length > 0 && await other.locator('.cf-alts .pick').count() >= 1, `분석 추측 ${await other.textContent('.cf-label')} + 후보 ${await other.locator('.cf-alts .pick').count()}개`);
 await other.click('.cf-ok');
 ok((await other.textContent('.cf-meta')).startsWith(`2/${cfTotal}`) && (await other.textContent('.cf-count')).startsWith('1/'), '✓ 누르면 다음 코드로');
 const altLabel = await other.locator('.cf-alts .pick b').first().textContent();
@@ -232,13 +232,36 @@ ok(await cfDone() === beforeN + 1, `"N.C."로 코드 없음 답하기 (${beforeN
 await other.click('.tab[data-tab=bars]');
 await other.locator('.bar').nth(nBar - 1).click();
 await other.click('.tab[data-tab=confirm]');
-ok((await other.textContent('.cf-label')) === 'N.C.' && (await other.textContent('.cf-guess .hint')) === '내 답:', `돌아오면 카드에 내 답: ${await other.textContent('.cf-guess')}`);
-ok((await other.locator('.bar').nth(nBar - 1).textContent()).includes('N.C.'), '마디 칸도 N.C.');
+ok((await other.textContent('.cf-label')) === '빈 마디' && (await other.textContent('.cf-guess .hint')) === '내 답:', `돌아오면 카드에 내 답: ${await other.textContent('.cf-guess')}`);
+ok((await other.locator('.bar').nth(nBar - 1).locator('.ch').textContent()) === '', '마디 칸은 빈칸');
+// 빈 마디 버튼
+const beforeE = await cfDone();
+await other.click('.cf-skip');
+await other.click('.cf-empty');
+ok(await cfDone() === beforeE + 1, '빈 마디 버튼');
+// 분석이 두 마디에 걸친 코드에서 둘째 마디만 고쳐도 확인 순서·개수에 반영 (그런 곳이 있는 곡을 찾아서)
+let pairIdx = -1;
+for (const sng of songs.filter((x) => !x.disputes)) {
+  await other.goto(`${BASE}/#/song/${sng.id}`); await other.waitForSelector('.tab');
+  await other.click('.tab[data-tab=bars]');
+  pairIdx = await other.$$eval('.bar', (bs) => { for (let k = 1; k < bs.length - 1; k++) { const a = bs[k].querySelector('.ch').textContent, b = bs[k + 1].querySelector('.ch').textContent; if (a && a === b && bs[k].classList.contains('auto') && bs[k + 1].classList.contains('auto')) return k; } return -1; });
+  if (pairIdx > 0) break;
+}
+ok(pairIdx > 0, `같은 코드가 두 마디: ${pairIdx + 1}~${pairIdx + 2}마디`);
+const before2 = await cfDone();
+await other.locator('.bar').nth(pairIdx + 1).click();
+await other.fill('.bar-detail input', 'A');
+await other.click('.bar-detail >> text=고치기 저장');
+await other.click('.tab[data-tab=confirm]');
+ok(await cfDone() === before2 + 1 && (await other.textContent('.cf-meta')).includes(`${pairIdx + 2}마디 · `) && (await other.textContent('.cf-meta')).includes('마디에서 고침'), `둘째 마디만 고쳐도 확인에 반영: ${await other.textContent('.cf-meta')}`);
+await other.click('.cf-back');
+ok((await other.textContent('.cf-meta')).includes(`${pairIdx + 1}마디 · `) && !(await other.textContent('.cf-meta')).includes('확인함'), `첫째 마디는 아직 확인할 곳: ${await other.textContent('.cf-meta')}`);
+await other.goto(`${BASE}/#/song/${songs.find((x) => !x.disputes).id}`); await other.waitForSelector('.tab');
 await other.click('.tab[data-tab=bars]');
 await other.locator('.bar').nth(13).click();
 await other.fill('.bar-detail input', 'E . N .');
 await other.click('.bar-detail >> text=고치기 저장');
-ok(await other.$eval('.bar-detail input', (e) => e.validity.valid) && (await other.locator('.bar').nth(13).textContent()).includes('N'), `마디 고치기에 N: ${(await other.locator('.bar').nth(13).textContent()).replace(/\s+/g, ' ')}`);
+ok(await other.$eval('.bar-detail input', (e) => e.validity.valid) && (await other.locator('.bar').nth(13).textContent()).includes('E') && !(await other.locator('.bar').nth(13).textContent()).includes('N'), `마디 고치기에 N (빈 박): ${(await other.locator('.bar').nth(13).textContent()).replace(/\s+/g, ' ')}`);
 await other.click('.tab[data-tab=confirm]');
 ok((await other.textContent('.nb-label')) !== 'N' && !(await other.textContent('.nx-label')).includes('다음 N'), '다음 코드에 N 안 나옴');
 
@@ -344,7 +367,7 @@ if (!hasApi) {
   ok(true, '확인한 답도 서버에 저장');
   await page.goto(BASE + '/'); await page.waitForSelector('.songs li');
   const jmBadge = await page.textContent(`.songs a[href="#/song/${jm}"] .badge`);
-  ok(/확인 3\//.test(jmBadge), `목록에 확인 진행: ${jmBadge}`);
+  ok(Number(/확인 (\d+)\//.exec(jmBadge)?.[1]) >= 3, `목록에 확인 진행: ${jmBadge}`);
   await page.screenshot({ path: `${SHOTS}/api-review.png` });
 }
 

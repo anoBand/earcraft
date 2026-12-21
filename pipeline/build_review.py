@@ -153,6 +153,20 @@ def main():
     ids = {d['id'] for d in out_disputes} | {c['id'] for c in checks}
     answers = {k: v for k, v in answers.items() if k in ids or k.startswith('bar')}   # 검수 구간이 바뀌면 옛 답은 버림
 
+    # 빠른 귀 검수는 마디 단위(화면과 같은 규칙): 코드표가 덮지 않는 박자가 있는 마디 하나 = 항목 하나.
+    # 그 마디의 답(bar<n>)이 있거나, 예전 방식(코드 구간 s<박>)으로 그 박들을 모두 답했으면 끝난 것
+    check_beat = {}
+    for c in checks:
+        for x in range(c['i0'], c['i0'] + c['n']):
+            check_beat[x] = c['id']
+    by_bar = {}
+    for i, b in enumerate(beats):
+        if b['st'] in ('auto', 'gap') and i not in in_dispute:
+            by_bar.setdefault(b['bar'], []).append(i)
+    confirm_total = len(by_bar)
+    confirm_done = sum(1 for n, idx in by_bar.items()
+                       if answers.get(f'bar{n}') or all(check_beat.get(i) in answers for i in idx))
+
     # 퀴즈에 쓸 수 있는 코드 구간 수(화면의 buildTimeline과 같은 규칙)
     final = []
     dispute_of = {}
@@ -166,7 +180,9 @@ def main():
     for i, b in enumerate(beats):
         fix = answers.get(f"bar{b['bar']}")
         dec = answers.get(dispute_of.get(i)) or answers.get(check_of.get(i))
-        if fix and isinstance(fix.get('beats'), list) and fix['beats']:
+        if fix and fix.get('choice') == 'unknown':
+            final.append((b['chord'], False))
+        elif fix and isinstance(fix.get('beats'), list) and fix['beats']:
             final.append((fix['beats'][min(len(fix['beats']), max(1, b.get('pos') or 1)) - 1], True))
         elif fix and fix.get('label'):
             final.append((fix['label'], True))
@@ -197,6 +213,8 @@ def main():
         'disputes': out_disputes,
         'answers': answers,
         'checks': checks,
+        'confirmBars': confirm_total,
+        'confirmedBars': confirm_done,
         'quizCount': quiz_count,
     }
     os.makedirs(out, exist_ok=True)

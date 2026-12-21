@@ -95,8 +95,8 @@ export function loadDecisions(id, review) {
   return state;
 }
 
-/** 화면에 보일 코드 이름: 코드 없음(N)은 어디서나 'N.C.' */
-export const chordText = (label) => (label === 'N' ? 'N.C.' : label ?? '');
+/** 화면에 보일 코드 이름: 코드 없음(N)은 빈칸 */
+export const chordText = (label) => (label === 'N' ? '' : label ?? '');
 
 /** 사용자가 적은 코드 → 표준 이름. 'N', 'NC', 'N.C.'는 코드 없음('N'). 못 읽으면 null */
 export function normChord(v) {
@@ -185,6 +185,7 @@ export function buildTimeline(review, decisions) {
     const key = keyAt(review, i);
     const base = { i, t, bar, pos, key, keyStart: keyStarts.has(i) };
     const fix = decisions[`bar${bar}`];
+    if (fix?.choice === 'unknown') return { ...base, label: chord, roman, status: 'unsure' };
     const fixLabel = fix?.beats ? fix.beats[Math.min(fix.beats.length, Math.max(1, pos)) - 1] : fix?.label;
     if (fixLabel) return { ...base, label: fixLabel, roman: romanOf(fixLabel, key), status: 'fixed' };
     const d = disputeByBeat.get(i);

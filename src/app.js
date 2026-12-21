@@ -26,8 +26,7 @@ async function route() {
 function songItem(s) {
   const local = Object.entries(store.load(s.id).decisions).filter(([k, v]) => /^b\d+$/.test(k) && v).map(([k]) => k);
   const done = new Set([...(s.answered || []), ...local]).size;
-  const localChecks = Object.keys(store.load(s.id).decisions).filter((k) => /^s\d+$/.test(k)).length;
-  const confirmed = Math.max(s.confirmed || 0, localChecks);
+  const confirmed = s.confirmed || 0;   // 서버가 센 값(마디 단위). 브라우저에만 있는 답은 저장되면 반영
   // 퀴즈: 믿을 수 있는 코드 구간이 8개 이상이면 (서버가 센 값, 없으면 예전 규칙)
   const reviewed = (s.quizCount ?? 0) >= 8 || (s.disputes > 0 && done >= s.disputes);
   const parts = [];

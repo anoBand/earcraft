@@ -348,3 +348,7 @@ body.in-song main { padding: 0 12px; }
 .beat b.nc { font-size: 13px; color: var(--muted); }
 
 .cf-guess.decided b { color: var(--dec-fg); }
+
+.cf-part { display: grid; gap: 4px; margin-top: 6px; }
+.cf-part-name { font-size: 13px; font-weight: 600; color: var(--muted); }
+.cf-empty { font-weight: 600; }
